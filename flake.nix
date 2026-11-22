@@ -152,6 +152,14 @@
           name = "home";
           system = "x86_64-linux";
         };
+
+        # The house NAS (ReadyNAS 314), booted by kexec from the untouched
+        # ReadyNAS OS. See hosts/readynas and
+        # ~/Documents/remote-backup-planning/nas-migration.md.
+        readynas = mkServer {
+          name = "readynas";
+          system = "x86_64-linux";
+        };
       };
 
       # Standalone home-manager, for machines that are not NixOS. `vx` is the

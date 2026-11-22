@@ -1,0 +1,418 @@
+# readynas -- the house NAS (ReadyNAS 314), migrated off ReadyNAS OS 6 (Debian
+# 8, EOL) on 2026-11-21. Serves the existing data volume over SMB exactly as
+# ReadyNAS OS did: same shares, same paths, same Samba accounts and passwords,
+# same IP, same SSH host keys. Consumers that must keep working unchanged:
+#   backup  mounts //192.168.86.35/data read-only (as admin) and backs it up
+#   home    mounts //192.168.86.35/data read-write; its encode script also
+#           SSHes in as root@192.168.86.35 to run `sh` on /data/Videos
+#   LAN     media players browse the shares as guest
+#
+# HOW IT BOOTS (the unusual part). The firmware only boots an internal USB
+# flash stick that holds ReadyNAS OS's SYSLINUX + kernel. We leave that, and
+# ReadyNAS OS itself (on md0), completely untouched. Instead:
+#   1. firmware -> SYSLINUX -> ReadyNAS OS boots as it always did;
+#   2. its nixos-kexec.service (installed by hand on md0; script in
+#      ~/Documents/remote-backup-planning/readynas-kexec/) writes
+#      /data/.nixos/boot/nixos-attempt and kexecs the kernel/initrd/cmdline that
+#      `boot.loader.external` below keeps in /boot/kexec/;
+#   3. NixOS boots; nixos-boot-ok.service deletes nixos-attempt once SSH is up.
+# If NixOS fails (panic -> reboot after 10 s, watchdog reset, or a manual power
+# cycle), ReadyNAS OS finds nixos-attempt still there and STAYS UP instead of
+# kexecing again: a broken NixOS falls back to the old OS, reachable over SSH,
+# without a serial console. The hook renames the flag to nixos-failed-<time>,
+# so simply rebooting ReadyNAS OS tries NixOS again. To stop booting NixOS:
+# touch /data/.nixos/boot/nixos-disabled.
+#
+# Not a desktop: does not import ../common.nix (same as planb/backup/home).
+
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  # Where boot.loader.external leaves the current generation for ReadyNAS OS to
+  # kexec. Inside the .nixos subvolume, so ReadyNAS OS sees it at
+  # /data/.nixos/boot/kexec.
+  kexecDir = "/boot/kexec";
+
+  # Every share as ReadyNAS OS had it (/etc/frontview/samba/Shares.conf). The
+  # four media shares force world-writable modes so anything any device drops
+  # in stays usable by every other device.
+  mediaShare = path: comment: {
+    inherit path comment;
+    "guest ok" = "yes";
+    writeable = "yes";
+    "admin users" = "+admin";
+    "follow symlinks" = "yes";
+    "force create mode" = "0666";
+    "create mask" = "0666";
+    "force directory mode" = "0777";
+    "directory mask" = "0777";
+  };
+in
+{
+  imports = [
+    ./hardware-configuration.nix
+  ];
+
+  networking.hostName = "readynas";
+
+  # --- Boot ------------------------------------------------------------------
+
+  # No bootloader: ReadyNAS OS is the bootloader (see the top of this file).
+  # On every `switch`/`boot`, copy the new generation's kernel, initrd and
+  # command line to ${kexecDir}. Written to a fresh directory and renamed into
+  # place, so ReadyNAS OS never sees a kernel from one generation with the
+  # initrd of another. The previous generation is kept as ${kexecDir}.old.
+  boot.loader.grub.enable = false;
+  boot.loader.external = {
+    enable = true;
+    installHook = pkgs.writeShellScript "readynas-kexec-install" ''
+      set -eu
+      PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+      top=$1
+      new=${kexecDir}.new
+      rm -rf "$new"
+      mkdir -p "$new"
+      cp -L "$top/kernel" "$new/bzImage"
+      cp -L "$top/initrd" "$new/initrd"
+      echo "init=$top/init $(cat "$top/kernel-params")" > "$new/cmdline"
+      echo "$top" > "$new/toplevel"
+      sync
+      if [ -d ${kexecDir} ]; then
+        rm -rf ${kexecDir}.old
+        mv ${kexecDir} ${kexecDir}.old
+      fi
+      mv "$new" ${kexecDir}
+      sync
+    '';
+  };
+
+  boot.kernelParams = [
+    # ReadyNAS OS's own settings. ttyS0 is the 3.3 V UART header, for the day a
+    # console adapter is needed; hpet=disable is what Netgear booted with.
+    "console=tty0"
+    "console=ttyS0,115200"
+    "hpet=disable"
+    # A kernel panic reboots after 10 s (-> ReadyNAS OS, which then stays up).
+    "panic=10"
+  ];
+
+  # Same for the (systemd) initrd: if it can't assemble the arrays or mount the
+  # root, it would go to emergency.target and sit there, locked (no
+  # emergencyAccess) and invisible without a console. Reboot instead. Device
+  # waits time out on their own (90 s), so "root never appears" ends here too.
+  boot.initrd.systemd.services.emergency = {
+    overrideStrategy = "asDropin";
+    serviceConfig.ExecStart = [
+      ""
+      "${config.boot.initrd.systemd.package}/bin/systemctl --no-block reboot"
+    ];
+  };
+  boot.initrd.systemd.services.rescue = {
+    overrideStrategy = "asDropin";
+    serviceConfig.ExecStart = [
+      ""
+      "${config.boot.initrd.systemd.package}/bin/systemctl --no-block reboot"
+    ];
+  };
+
+  # Hardware watchdog (iTCO_wdt): a hung kernel or PID 1 resets the box, which
+  # lands in ReadyNAS OS (see the top of this file) instead of staying dark.
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "60s";
+    RebootWatchdogSec = "5min";
+  };
+
+  # Tells ReadyNAS OS this boot worked: SSH is listening and the network is up.
+  # Until this runs, /boot/nixos-attempt (written by ReadyNAS OS just before
+  # the kexec) stays, and the next power-on will stay in ReadyNAS OS.
+  systemd.services.nixos-boot-ok = {
+    description = "Mark this NixOS boot as good for the ReadyNAS OS kexec hook";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "network-online.target"
+      "sshd.service"
+    ];
+    wants = [ "network-online.target" ];
+    requires = [ "sshd.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.coreutils}/bin/rm -f /boot/nixos-attempt";
+    };
+  };
+
+  systemd.enableEmergencyMode = false;
+
+  # --- Nix / base ------------------------------------------------------------
+
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    # So `nixos-rebuild --target-host root@readynas` (pushing a closure built
+    # on judy) is accepted without a signature. Never build on the Atom.
+    trusted-users = [
+      "root"
+      "@wheel"
+    ];
+  };
+
+  nixpkgs.config.allowUnfree = true;
+
+  time.timeZone = "America/Los_Angeles";
+  i18n.defaultLocale = "en_US.UTF-8";
+
+  # 2 GB of RAM: keep the journal small and on disk (so a failed boot can be
+  # read from ReadyNAS OS at /data/.nixos/var/log/journal).
+  services.journald.settings.Journal = {
+    Storage = "persistent";
+    SystemMaxUse = "200M";
+  };
+
+  # --- Networking ------------------------------------------------------------
+
+  # 192.168.86.35 is hard-coded in backup's and home's configs, so this box
+  # must come back at that address no matter what the router decides. Static
+  # .35 plus DHCP: the static address guarantees reachability on first boot
+  # (no console to find a new lease from), DHCP keeps the router's DNS name
+  # `readynas` and its view of the lease.
+  networking.useNetworkd = true;
+  networking.useDHCP = false;
+  systemd.network.networks."10-lan" = {
+    matchConfig.MACAddress = "e8:fc:af:e6:24:a8"; # the NIC ReadyNAS OS called eth0
+    address = [ "192.168.86.35/24" ];
+    gateway = [ "192.168.86.1" ];
+    dns = [ "192.168.86.1" ];
+    networkConfig = {
+      DHCP = "yes";
+      IPv6AcceptRA = true;
+    };
+    # Same client identity ReadyNAS OS used, so the router hands back .35.
+    dhcpV4Config.ClientIdentifier = "mac";
+    linkConfig.RequiredForOnline = "routable";
+  };
+
+  # Same pattern as the other hosts. Authenticating the node
+  # (`tailscale up`) is a one-time manual step.
+  services.tailscale.enable = true;
+  networking.firewall.trustedInterfaces = [ "tailscale0" ];
+  networking.firewall.allowedUDPPorts = [ config.services.tailscale.port ];
+
+  # --- Users -----------------------------------------------------------------
+  #
+  # The accounts that own files on the volume and/or log in to Samba, with
+  # ReadyNAS OS's numeric IDs so ownership on disk is unchanged. (uid 100,
+  # `netgear@brian-donovan.com`, a ReadyCLOUD account, owns a few dirs; it is
+  # not recreated and those dirs just show uid 100.)
+  users.groups.admin.gid = 98;
+  users.groups.guest.gid = 99;
+
+  users.users.admin = {
+    uid = 98;
+    group = "admin";
+    isSystemUser = true;
+    home = "/home/admin";
+    description = "ReadyNAS admin (Samba only)";
+  };
+  users.users.guest = {
+    uid = 99;
+    group = "guest";
+    isSystemUser = true;
+    description = "Samba guest account";
+  };
+  users.users.brian = {
+    uid = 101;
+    group = "users";
+    isSystemUser = true; # a Samba account; SSH logins go to root
+    home = "/home/brian";
+    description = "Brian Donovan";
+  };
+
+  # --- SSH -------------------------------------------------------------------
+
+  # root, key-only, with every key ReadyNAS OS accepted -- including home's
+  # `copyparty-sshfs@home` (encode.sh's mobile-sync) -- plus judy's.
+  users.users.root.openssh.authorizedKeys.keys = [
+    # 1Password key
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBvZDmCn71NMskaJHNVGxvMHiwRvyF/SjA/hFgCkX2K"
+    # judy key
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIEulPeKr/e/wXjt/eyDyOrt0UodGzqndfWexz9Aa4v2JAAAABHNzaDo= brian@judy"
+    # home: ~/.ssh/readynas_sshfs (encode.sh mobile-sync)
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICA1yyOzbuW24K08bD5uG1gdl5+i9qJHTEG2rOWUNmtA copyparty-sshfs@home"
+    # Carried over from ReadyNAS OS's root authorized_keys.
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHVDrcgLASiQ7GZysqzmlNzXyzinE/3fLAF+QSvoXmOS root@aerynos"
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDMfDflIKdKdJWYddKfgb0nvRdnN5K/q44ScKuDSrrxniOJLPpvf/QKei7s9AL0aQxMzqLL1M23EtVweMoletDwTYSkMPg1ctM8M/PO1J7I+KKpv0nw59mX7af2Y0DuEX2xMTXnlNJIbIvI9F1ktYLcXuD0lfHC4phReiSkHWVIB9GAHYCvQlYP/kmNo/Cp6auQCGWRyZnohu3iucE/hyXniUOTkuK3Sf8Vrsc4+I93ig8xb/gXxWTjso2LuGCN71W+E3NHUHiko7ppECETPz4qShlSGDEM1dJO19G3kteano0ClGigSLPhWuc+UMH+vNNytZOyTIRvEwOzPcN3njgoPJPSLx+21TLQvooHt4j148DHR8lvHcHY/n8O2JFugNKCXYvD8JEKuJ5MnW1DKvJ3ecQKlq3YDvPWZrCEkkSCW6GP1A/iFUVgA7Pb0rTN+LU7zOsAT+/91kfbQlPdomQeLZI4fM0xyhTiYUAMIN+THOdc08wVZMn5Un4bMGJCzRqsuZz82KUyz7Eh/x+Ymfa/g+ZlEd3VBv1ITeXoLh5SBSg4h7B5n9QYubpMgOrUttRAWfRL3YJr2MOCdY01cILQgBJ2ACtBOv0FUsGmMvll2sABgP1bkvQA/d/l3WF6fo+pJRkGAmAkBgNxkh1TXH5O3AdCRQTdnRPfy6c8LuCUwQ=="
+  ];
+
+  services.openssh = {
+    enable = true;
+    settings = {
+      PermitRootLogin = "prohibit-password";
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+    # ReadyNAS OS's RSA and ECDSA host keys were copied into place at install
+    # time, so clients' known_hosts (home's BatchMode encode.sh!) still match.
+    # ed25519 is new and generated on first boot.
+    hostKeys = [
+      {
+        type = "rsa";
+        path = "/etc/ssh/ssh_host_rsa_key";
+      }
+      {
+        type = "ecdsa";
+        path = "/etc/ssh/ssh_host_ecdsa_key";
+      }
+      {
+        type = "ed25519";
+        path = "/etc/ssh/ssh_host_ed25519_key";
+      }
+    ];
+  };
+
+  # --- Samba -----------------------------------------------------------------
+  #
+  # passdb.tdb and secrets.tdb were copied from ReadyNAS OS's
+  # /var/lib/samba/private at install time: the first holds the account
+  # passwords, the second the machine SID that the NT ACLs stored in
+  # security.NTACL xattrs (acl_xattr) refer to. Settings below mirror
+  # ReadyNAS OS's generated smb.conf, minus the ReadyNAS-only bits (snapper
+  # VFS module, ReadyCLOUD domain stubs, printing).
+  services.samba = {
+    enable = true;
+    openFirewall = true;
+    nmbd.enable = true;
+    settings = {
+      global = {
+        "netbios name" = "READYNAS";
+        workgroup = "VOLUME";
+        "server string" = "%h";
+        security = "user";
+        "passdb backend" = "tdbsam";
+        "map to guest" = "bad user";
+        "guest account" = "guest";
+        "invalid users" = [ "root" ];
+        # Kept from ReadyNAS OS: some LAN media player may still need it.
+        "ntlm auth" = "ntlmv1-permitted";
+        "server max protocol" = "SMB3";
+
+        # macOS: same VFS stack and fruit settings as before, so resource
+        # forks, Finder metadata and name mapping (catia) behave as they did.
+        "vfs objects" = "catia fruit streams_xattr acl_xattr btrfs";
+        "fruit:copyfile" = "yes";
+        "fruit:encoding" = "native";
+        "fruit:locking" = "netatalk";
+        "ea support" = "yes";
+        "store dos attributes" = "yes";
+        "inherit acls" = "yes";
+        "map acl inherit" = "no";
+        "map archive" = "no";
+        "map readonly" = "no";
+        "dos filemode" = "yes";
+        "delete readonly" = "yes";
+        "delete veto files" = "yes";
+        "veto files" = "/Network Trash Folder/Temporary Items/";
+        "unix extensions" = "no";
+        "use sendfile" = "yes";
+        "smb2 leases" = "yes";
+        "oplocks" = "yes";
+        "hostname lookups" = "no";
+        "template homedir" = "/home/%U";
+
+        "load printers" = "no";
+        "printcap name" = "/dev/null";
+        "disable spoolss" = "yes";
+        "log level" = "0 auth:2";
+      };
+
+      homes = {
+        browseable = "no";
+        writeable = "yes";
+        public = "no";
+        "valid users" = "%S";
+      };
+      home = {
+        path = "/home";
+        comment = "Private user folders";
+        writeable = "yes";
+        "valid users" = "+admin";
+        "admin users" = "+admin";
+      };
+      data = {
+        path = "/data";
+        comment = "Volume 'data'";
+        writeable = "yes";
+        "valid users" = "+admin";
+        "admin users" = "+admin";
+        # NixOS's own root (and /nix/store) lives here; keep it out of the
+        # share, and so out of the backup VM's restic runs.
+        "veto files" = "/.nixos/";
+      };
+      Backups = {
+        path = "/data/Backups";
+        comment = "";
+        "guest ok" = "yes";
+        writeable = "yes";
+        "admin users" = "+admin";
+        "follow symlinks" = "yes";
+      };
+      Documents = mediaShare "/data/Documents" "Document folder";
+      Music = mediaShare "/data/Music" "Music folder";
+      Pictures = mediaShare "/data/Pictures" "Picture folder";
+      Videos = mediaShare "/data/Videos" "Video folder";
+    };
+  };
+
+  # Avahi is the mDNS responder; resolved (on by default with networkd) would
+  # be a second one on the same port, which makes mDNS unreliable. NetBIOS
+  # names come from nmbd, so resolved's LLMNR isn't needed either.
+  services.resolved.settings.Resolve = {
+    MulticastDNS = false;
+    LLMNR = false;
+  };
+
+  # Discovery: Bonjour for Macs, WS-Discovery for Windows.
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+    openFirewall = true;
+    publish = {
+      enable = true;
+      userServices = true;
+    };
+  };
+  services.samba-wsdd = {
+    enable = true;
+    openFirewall = true;
+  };
+
+  # --- Disk health -----------------------------------------------------------
+
+  services.smartd = {
+    enable = true;
+    autodetect = true;
+  };
+
+  # Monthly checksum scrub of the data volume (ReadyNAS OS scheduled its own).
+  services.btrfs.autoScrub = {
+    enable = true;
+    fileSystems = [ "/data" ];
+    interval = "monthly";
+  };
+
+  environment.systemPackages = with pkgs; [
+    btrfs-progs
+    mdadm
+    smartmontools
+    kexec-tools
+    rsync
+  ];
+
+  # First NixOS on this box. Do not bump on upgrades.
+  system.stateVersion = "26.11";
+}
