@@ -25,6 +25,8 @@ let
   # Where the NAS's whole volume is mounted (read-only). Bound to a name so the
   # mount, the backup paths/excludes and the mount dependency can't drift.
   nasMount = "/mnt/nas";
+  # The NAS, by the router's DNS name for its (reserved) DHCP lease.
+  nasHost = "readynas.lan";
 in
 {
   imports = [
@@ -115,8 +117,14 @@ in
   # Automount, so boot never blocks on the NAS and a NAS reboot doesn't wedge
   # the VM. Credentials live in /root/nas-smb.cred (mode 600, NOT in the nix
   # store / git): `username=...` and `password=...` lines.
+  #
+  # By name, not IP: `readynas.lan` is the router's DNS name for the NAS's DHCP
+  # lease (pinned by a reservation on the router), so the address lives in one
+  # place. Note: CIFS here can't re-resolve a name on reconnect (no request-key
+  # upcall on NixOS), so a CHANGED address needs a remount; the reservation is
+  # what keeps that from happening.
   fileSystems.${nasMount} = {
-    device = "//192.168.86.35/data";
+    device = "//${nasHost}/data";
     fsType = "cifs";
     options = [
       "ro"
@@ -129,8 +137,32 @@ in
       # stopped restic-backups-nas (RequiresMountsFor) to unmount the share,
       # killing the first run 1h in. The mount just stays up once used.
       "x-systemd.mount-timeout=30s"
+      # Wait for the NAS first (see nas-reachable below).
+      "x-systemd.requires=nas-reachable.service"
       "_netdev"
     ];
+  };
+
+  # After a house-wide power cut this VM is up long before the NAS, which takes
+  # ~3 min (ReadyNAS OS boots, then kexecs NixOS). The catch-up backup run
+  # (Persistent timer) would then fail to mount and be lost until the next
+  # night. So the mount waits for SMB to answer, for up to 30 min.
+  systemd.services.nas-reachable = {
+    description = "Wait for the NAS's SMB port";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "31min";
+    };
+    script = ''
+      for i in $(seq 360); do
+        if ${pkgs.netcat}/bin/nc -z -w 3 ${nasHost} 445; then exit 0; fi
+        sleep 5
+      done
+      echo "NAS ${nasHost}:445 unreachable for 30 min" >&2
+      exit 1
+    '';
   };
 
   # --- Backups: NAS -> planb -------------------------------------------------

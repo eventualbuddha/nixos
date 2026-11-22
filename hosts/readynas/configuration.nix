@@ -16,12 +16,14 @@
 #      /data/.nixos/boot/nixos-attempt and kexecs the kernel/initrd/cmdline that
 #      `boot.loader.external` below keeps in /boot/kexec/;
 #   3. NixOS boots; nixos-boot-ok.service deletes nixos-attempt once SSH is up.
-# If NixOS fails (panic -> reboot after 10 s, watchdog reset, or a manual power
-# cycle), ReadyNAS OS finds nixos-attempt still there and STAYS UP instead of
-# kexecing again: a broken NixOS falls back to the old OS, reachable over SSH,
-# without a serial console. The hook renames the flag to nixos-failed-<time>,
-# so simply rebooting ReadyNAS OS tries NixOS again. To stop booting NixOS:
-# touch /data/.nixos/boot/nixos-disabled.
+# If NixOS fails (panic -> reboot after 10 s, watchdog reset, a power cut
+# mid-boot, or a manual power cycle), ReadyNAS OS finds nixos-attempt still
+# there, renames it nixos-failed-<time> and tries NixOS ONCE more. If that
+# fails too (a failed flag under an hour old), it STAYS UP: a broken NixOS
+# falls back to the old OS, reachable over SSH, without a serial console, and
+# the readynas-heartbeat check below goes down. A later reboot of ReadyNAS OS
+# tries NixOS again. To stop booting NixOS: touch
+# /data/.nixos/boot/nixos-disabled.
 #
 # Not a desktop: does not import ../common.nix (same as planb/backup/home).
 
@@ -56,6 +58,7 @@ in
 {
   imports = [
     ./hardware-configuration.nix
+    ../../modules/healthchecks.nix
   ];
 
   networking.hostName = "readynas";
@@ -403,6 +406,32 @@ in
     enable = true;
     fileSystems = [ "/data" ];
     interval = "monthly";
+  };
+
+  # Dead man's switch (../../modules/healthchecks.nix), check "readynas alive":
+  # every 15 min, grace 1h. Only NixOS pings, so it also goes down when the box
+  # is stuck on the ReadyNAS OS fallback, not just when it is off. Fails (->
+  # fail ping) if the data volume isn't mounted or smbd isn't running. URL in
+  # /root/healthchecks/readynas-heartbeat.url.
+  services.healthchecks-ping.readynas-heartbeat = { };
+  systemd.services.readynas-heartbeat = {
+    description = "Heartbeat ping to healthchecks.io";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = [
+        "${pkgs.util-linux}/bin/mountpoint -q /data"
+        "${pkgs.systemd}/bin/systemctl is-active -q samba-smbd.service"
+      ];
+    };
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+  };
+  systemd.timers.readynas-heartbeat = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "15min";
+    };
   };
 
   environment.systemPackages = with pkgs; [

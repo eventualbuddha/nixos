@@ -66,7 +66,7 @@ let
       VIDEOS_DEFAULT = "${nasMount}/Videos";
       # With brian's ~/.ssh/readynas_sshfs key (carried over from Fedora, in
       # home.tar; not in Nix).
-      NAS_SSH_DEFAULT = "root@192.168.86.35";
+      NAS_SSH_DEFAULT = "root@readynas.lan";
     };
     text = builtins.readFile ./encode.sh;
   };
@@ -300,7 +300,7 @@ in
   # Credentials live in /root/nas-smb.cred (mode 600, NOT in the store / git),
   # same format as on backup: `username=...` / `password=...` lines.
   fileSystems.${nasMount} = {
-    device = "//192.168.86.35/data";
+    device = "//readynas.lan/data";
     fsType = "cifs";
     options = [
       "rw"
