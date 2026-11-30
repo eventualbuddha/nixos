@@ -16,9 +16,9 @@
 # catches the short-lived git commands the server runs, so a run can be skipped
 # for nothing; the cost is one night's delay, the right side to err on.
 #
-# Wanted on work only: it updates a service someone installed there. Imported
-# from hosts/work/configuration.nix. Lingering (same file) keeps the user
-# manager up at 3am with nobody logged in.
+# Imported by hosts that run that service: work (hosts/work/configuration.nix,
+# which also enables lingering so the user manager is up at 3am) and the vxdev
+# guest (hosts/vxdev/home.nix, which adds the proxy env it needs).
 { pkgs, config, ... }:
 
 let

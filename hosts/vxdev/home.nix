@@ -25,6 +25,19 @@
   ...
 }:
 
+let
+  # What T3's units need from 20-vmguard.fish, since user services don't get it.
+  t3ProxyEnv = [
+    "HTTP_PROXY=http://192.168.124.1:8080"
+    "HTTPS_PROXY=http://192.168.124.1:8080"
+    "http_proxy=http://192.168.124.1:8080"
+    "https_proxy=http://192.168.124.1:8080"
+    "NO_PROXY=localhost,127.0.0.1,::1"
+    "no_proxy=localhost,127.0.0.1,::1"
+    "NODE_USE_ENV_PROXY=1"
+    "NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt"
+  ];
+in
 {
   imports = [
     ../../home/core
@@ -37,6 +50,8 @@
     # proj -- the dashboard, the fish function that wraps it, the completions
     # and the prompt segment. vxdev only.
     inputs.proj.homeModules.default
+    # The guest's t3code.service never updates itself either.
+    ../../home/t3-update.nix
   ];
 
   home = {
@@ -93,17 +108,21 @@
   # The guest's T3 server runs as t3code.service (from `t3 service install`), so
   # it is up after a reboot whether or not the desktop app on work is; the app
   # attaches to it over SSH. T3 owns and rewrites the unit, so this drop-in only
-  # adds the proxy, which user services don't otherwise get.
+  # adds the proxy.
   xdg.configFile."systemd/user/t3code.service.d/vmguard.conf".text = ''
     [Service]
-    Environment=HTTP_PROXY=http://192.168.124.1:8080
-    Environment=HTTPS_PROXY=http://192.168.124.1:8080
-    Environment=http_proxy=http://192.168.124.1:8080
-    Environment=https_proxy=http://192.168.124.1:8080
-    Environment=NO_PROXY=localhost,127.0.0.1,::1
-    Environment=no_proxy=localhost,127.0.0.1,::1
-    Environment=NODE_USE_ENV_PROXY=1
-    Environment=NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+    ${lib.concatMapStringsSep "\n" (e: "Environment=${e}") t3ProxyEnv}
+  '';
+  systemd.user.services.t3-update.Service.Environment = t3ProxyEnv;
+
+  # Loopback only: work's vx-t3-forward is the one way in (home/vx-t3.nix).
+  # T3 owns service.env and `t3 up` can turn LAN back on, so this re-asserts it;
+  # a change takes effect on the service's next restart.
+  home.activation.t3NoLan = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    env="${config.home.homeDirectory}/.t3/service.env"
+    if [ -f "$env" ] && ${pkgs.gnugrep}/bin/grep -q '^T3CODE_LAN=true$' "$env"; then
+      run ${pkgs.gnused}/bin/sed -i 's/^T3CODE_LAN=true$/T3CODE_LAN=false/' "$env"
+    fi
   '';
 
   # Make the nix fish the login shell.
