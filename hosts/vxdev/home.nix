@@ -53,6 +53,32 @@
     # treats the symptom; not sending it is the fix, and turbo has a documented
     # switch for exactly this. See NOTES 50.
     sessionVariables.TURBO_TELEMETRY_DISABLED = "1";
+
+    # `t3` on PATH. T3 Code installs no CLI here: the desktop app on work
+    # copies its server into ~/.t3/runtime/versions/<version>/ over SSH and
+    # runs it from there (`t3 serve`, on loopback), and a new app version
+    # adds a new directory. So this is a wrapper that runs the newest one,
+    # not a link to a version, which would break on the next T3 update.
+    #
+    # In ~/.local/bin beside claude and codex, the other tools that update
+    # themselves outside nix. `force` because the first copy was written by
+    # hand (2026-11-20) while the guest's checkout of this repo was behind;
+    # a switch replaces it with this one without complaining about a clobber.
+    file.".local/bin/t3" = {
+      force = true;
+      executable = true;
+      text = ''
+        #!/bin/sh
+        # Managed by ~/nixos (hosts/vxdev/home.nix): runs the newest T3 server.
+        dir="$HOME/.t3/runtime/versions"
+        latest=$(ls -1 "$dir" 2>/dev/null | sort -V | tail -n 1)
+        if [ -z "$latest" ] || [ ! -x "$dir/$latest/t3" ]; then
+          echo "t3: no T3 server in $dir; connect from the T3 Code app once to install it." >&2
+          exit 127
+        fi
+        exec "$dir/$latest/t3" "$@"
+      '';
+    };
   };
 
   programs.home-manager.enable = true;

@@ -230,5 +230,16 @@ in
   # imported here rather than from home/ (which is judy+work) or home/core
   # (every machine). See home/moshi.nix for why it is bootstrapped rather than
   # packaged.
-  home-manager.users.brian.imports = [ ../../home/moshi.nix ];
+  # brian as tailscaled's operator, so `tailscale serve` runs without sudo --
+  # which home/vx-t3.nix's vx-t3-serve user unit depends on. It had been set by
+  # hand once and lived only in /var/lib/tailscale; declared, it is re-applied
+  # by tailscaled-set.service on every switch, and `tailscale set` touches only
+  # the flags it is given.
+  services.tailscale.extraSetFlags = [ "--operator=brian" ];
+
+  home-manager.users.brian.imports = [
+    ../../home/moshi.nix
+    # The guest as a T3 linked environment, over a forward this side holds.
+    ../../home/vx-t3.nix
+  ];
 }
