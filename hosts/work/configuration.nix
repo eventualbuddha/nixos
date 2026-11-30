@@ -254,5 +254,7 @@ in
     ../../home/moshi.nix
     # The guest as a T3 linked environment, over a forward this side holds.
     ../../home/vx-t3.nix
+    # Keeps the T3 background service above current, unless agents are running.
+    ../../home/t3-update.nix
   ];
 }
