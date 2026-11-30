@@ -36,6 +36,7 @@ let
   };
 
   appImage = "${config.xdg.dataHome}/t3code/T3-Code.AppImage";
+  cfg = config.t3code;
 
   # The launcher's icon, copied out of the bootstrap release, so the extraction
   # (about half a gigabyte) is a build-time input only and garbage collection
@@ -51,50 +52,71 @@ let
   '';
 in
 {
-  # Copied out of the store rather than downloaded here, so the bootstrap does
-  # no network I/O and is checked against the pinned hash. Guarded on the file
-  # already existing, which is the steady state: from then on the app owns it.
-  # `install` rather than `cp` because a store path is read-only, and
-  # electron-updater needs to be able to replace the file.
-  home.activation.bootstrapT3Code = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    if [ ! -e "${appImage}" ]; then
-      run ${pkgs.coreutils}/bin/install -D -m 755 ${src} "${appImage}"
-    fi
-  '';
+  options.t3code.home = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = ''
+      T3CODE_HOME for the desktop app, or null for T3's default (~/.t3).
 
-  # Every update leaves its predecessor's extraction behind. appimage-run
-  # unpacks into ~/.cache/appimage-run/<sha256 of the AppImage>, never reuses
-  # or removes old ones, and each is about half a gigabyte. On each switch,
-  # remove T3 extractions other than the current file's. One is recognized as
-  # T3's by the t3code.desktop file at its top level, so other AppImages'
-  # extractions are left alone.
-  #
-  # This cannot remove a running instance's directory: electron-updater
-  # replaces the file only when the app quits.
-  home.activation.pruneT3CodeExtractions = lib.hm.dag.entryAfter [ "bootstrapT3Code" ] ''
-    cache="${config.xdg.cacheHome}/appimage-run"
-    if [ -e "${appImage}" ] && [ -d "$cache" ]; then
-      current="$(${pkgs.coreutils}/bin/sha256sum "${appImage}" | ${pkgs.coreutils}/bin/cut -d' ' -f1)"
-      for dir in "$cache"/*/; do
-        dir="''${dir%/}"
-        if [ -e "$dir/t3code.desktop" ] && [ "''${dir##*/}" != "$current" ]; then
-          run ${pkgs.coreutils}/bin/rm -rf "$dir"
-        fi
-      done
-    fi
-  '';
+      Needed where `t3 up` has installed T3's background service
+      (t3code.service) into ~/.t3: the app refuses to start on a home that
+      a service-managed server owns ("This T3 home is unavailable"), so it
+      gets a home of its own and pairs with that server like any other
+      environment. Set per host, because the service is set up per host.
 
-  # The launcher. StartupWMClass matches the app's own .desktop file, so niri
-  # and the bar attribute its windows to this entry. The app also writes a
-  # hidden com.t3tools.T3Code.desktop for its t3code:// URL handler. That one
-  # is the app's, and it points at the same path.
-  xdg.desktopEntries.t3code = {
-    name = "T3 Code";
-    comment = "Desktop app for coding agents";
-    exec = "${appImage} %U";
-    icon = "${icon}";
-    terminal = false;
-    categories = [ "Development" ];
-    settings.StartupWMClass = "t3code";
+      Only the launcher below gets it. The hidden t3code:// handler the app
+      writes for itself does not, so a link opened while the app is closed
+      starts it on ~/.t3 and hits the same error; with the app open the link
+      goes to the running instance and is fine.
+    '';
+  };
+
+  config = {
+    # Copied out of the store rather than downloaded here, so the bootstrap does
+    # no network I/O and is checked against the pinned hash. Guarded on the file
+    # already existing, which is the steady state: from then on the app owns it.
+    # `install` rather than `cp` because a store path is read-only, and
+    # electron-updater needs to be able to replace the file.
+    home.activation.bootstrapT3Code = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      if [ ! -e "${appImage}" ]; then
+        run ${pkgs.coreutils}/bin/install -D -m 755 ${src} "${appImage}"
+      fi
+    '';
+
+    # Every update leaves its predecessor's extraction behind. appimage-run
+    # unpacks into ~/.cache/appimage-run/<sha256 of the AppImage>, never reuses
+    # or removes old ones, and each is about half a gigabyte. On each switch,
+    # remove T3 extractions other than the current file's. One is recognized as
+    # T3's by the t3code.desktop file at its top level, so other AppImages'
+    # extractions are left alone.
+    #
+    # This cannot remove a running instance's directory: electron-updater
+    # replaces the file only when the app quits.
+    home.activation.pruneT3CodeExtractions = lib.hm.dag.entryAfter [ "bootstrapT3Code" ] ''
+      cache="${config.xdg.cacheHome}/appimage-run"
+      if [ -e "${appImage}" ] && [ -d "$cache" ]; then
+        current="$(${pkgs.coreutils}/bin/sha256sum "${appImage}" | ${pkgs.coreutils}/bin/cut -d' ' -f1)"
+        for dir in "$cache"/*/; do
+          dir="''${dir%/}"
+          if [ -e "$dir/t3code.desktop" ] && [ "''${dir##*/}" != "$current" ]; then
+            run ${pkgs.coreutils}/bin/rm -rf "$dir"
+          fi
+        done
+      fi
+    '';
+
+    # The launcher. StartupWMClass matches the app's own .desktop file, so niri
+    # and the bar attribute its windows to this entry. The app also writes a
+    # hidden com.t3tools.T3Code.desktop for its t3code:// URL handler. That one
+    # is the app's, and it points at the same path.
+    xdg.desktopEntries.t3code = {
+      name = "T3 Code";
+      comment = "Desktop app for coding agents";
+      exec = if cfg.home == null then "${appImage} %U" else "env T3CODE_HOME=${cfg.home} ${appImage} %U";
+      icon = "${icon}";
+      terminal = false;
+      categories = [ "Development" ];
+      settings.StartupWMClass = "t3code";
+    };
   };
 }

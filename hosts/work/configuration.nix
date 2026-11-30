@@ -187,6 +187,13 @@ in
   users.users.brian = {
     group = "brian";
     extraGroups = [ "users" ]; # keep the membership isNormalUser would have granted
+    # Start brian's systemd user manager at boot, not at first login, so the
+    # user services that make this machine reachable from elsewhere come up
+    # after a reboot with nobody at the desk: T3's background service
+    # (t3code.service, installed by `t3 up`; its relay is how the T3 iOS app
+    # reaches this machine) and home/vx-t3.nix's forward and Serve units.
+    # It had been turned on by hand (/var/lib/systemd/linger/brian, 2026-11-09).
+    linger = true;
   };
 
   # --- The old Fedora install, for reference ---------------------------------
@@ -236,6 +243,12 @@ in
   # by tailscaled-set.service on every switch, and `tailscale set` touches only
   # the flags it is given.
   services.tailscale.extraSetFlags = [ "--operator=brian" ];
+
+  # `t3 up` installed T3's background service here, into ~/.t3, and the
+  # desktop app will not start on a home that service owns. So the app gets
+  # its own and pairs with the service like any other environment. See the
+  # option in home/desktop/t3code.nix.
+  home-manager.users.brian.t3code.home = "/home/brian/.t3-desktop";
 
   home-manager.users.brian.imports = [
     ../../home/moshi.nix
