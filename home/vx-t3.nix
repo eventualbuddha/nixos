@@ -22,7 +22,7 @@
 #
 # So this side initiates everything, the same shape as `vx-ssh-forward` in
 # hosts/work/configuration.nix. The guest already runs `t3 serve` on its own
-# loopback (127.0.0.1:3773; the desktop app starts it over SSH).
+# loopback (127.0.0.1:3773; t3code.service there, see hosts/vxdev/home.nix).
 #
 #   vx-t3-forward  holds an SSH local forward from 127.0.0.1:${toString localPort}
 #                  here to it.

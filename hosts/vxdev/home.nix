@@ -55,9 +55,8 @@
     sessionVariables.TURBO_TELEMETRY_DISABLED = "1";
 
     # `t3` on PATH. T3 Code installs no CLI here: the desktop app on work
-    # copies its server into ~/.t3/runtime/versions/<version>/ over SSH and
-    # runs it from there (`t3 serve`, on loopback), and a new app version
-    # adds a new directory. So this is a wrapper that runs the newest one,
+    # copies its server into ~/.t3/runtime/versions/<version>/ over SSH, and a
+    # new app version adds a new directory. So this is a wrapper that runs the newest one,
     # not a link to a version, which would break on the next T3 update.
     #
     # In ~/.local/bin beside claude and codex, the other tools that update
@@ -90,6 +89,22 @@
     "HTTPS_PROXY=http://192.168.124.1:8080"
     "NO_PROXY=localhost,127.0.0.1,::1"
   ];
+
+  # The guest's T3 server runs as t3code.service (from `t3 service install`), so
+  # it is up after a reboot whether or not the desktop app on work is; the app
+  # attaches to it over SSH. T3 owns and rewrites the unit, so this drop-in only
+  # adds the proxy, which user services don't otherwise get.
+  xdg.configFile."systemd/user/t3code.service.d/vmguard.conf".text = ''
+    [Service]
+    Environment=HTTP_PROXY=http://192.168.124.1:8080
+    Environment=HTTPS_PROXY=http://192.168.124.1:8080
+    Environment=http_proxy=http://192.168.124.1:8080
+    Environment=https_proxy=http://192.168.124.1:8080
+    Environment=NO_PROXY=localhost,127.0.0.1,::1
+    Environment=no_proxy=localhost,127.0.0.1,::1
+    Environment=NODE_USE_ENV_PROXY=1
+    Environment=NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+  '';
 
   # Make the nix fish the login shell.
   #
