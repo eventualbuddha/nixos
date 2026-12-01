@@ -293,7 +293,8 @@ check("stack/forbidden_add",   gh("/repos/torvalds/linux/stacks/1/add", "POST", 
 check("stack/delete_denied",   gh("/repos/votingworks/vxsuite/stacks/12", "DELETE", host=API), "deny")
 check("stack/patch_denied",    gh("/repos/votingworks/vxsuite/stacks/12", "PATCH", host=API), "deny")
 check("stack/unknown_subpath", gh("/repos/votingworks/vxsuite/stacks/12/nuke", "POST", host=API), "deny")
-check("stack/not_a_stack_path",gh("/repos/votingworks/vxsuite/pulls", "POST", host=API), "deny")
+check("stack/not_a_stack_path",gh("/repos/votingworks/vxsuite/issues", "POST", host=API), "deny")
+# (was POST /pulls, which NOTES 68 opened deliberately as PR create; see prnew/ below)
 check("stack/prefix_only",     gh("/repos/votingworks/vxsuite/stacksomething", "POST", host=API), "deny")
 check("stack/nonnumeric_id",   gh("/repos/votingworks/vxsuite/stacks/abc/add", "POST", host=API), "deny")
 # encoded-traversal bypass: raw path carries %2f, so the strict regex must reject it
@@ -354,6 +355,29 @@ check("prupd/encoded_traversal",
       gh("/repos/votingworks/vxsuite%2f..%2f..%2ftorvalds%2flinux/pulls/1", "PATCH", host=API), "deny")
 check("prupd/plain_traversal",
       gh("/repos/votingworks/vxsuite/../../torvalds/linux/pulls/1", "PATCH", host=API), "deny")
+
+# ---- PR create (REST): POST /pulls, org-gated, NOTES 68 ----
+# the exact shape seen in the deny log (T3 createChangeRequest, 2026-12-01)
+check("prnew/post",              gh("/repos/votingworks/vxsuite/pulls", "POST", host=API), "allow")
+check("prnew/other_org",         gh("/repos/eventualbuddha/dotfiles/pulls", "POST", host=API), "allow")
+check("prnew/org_case_insens",   gh("/repos/VotingWorks/vxsuite/pulls", "POST", host=API), "allow")
+check("prnew/query_string",      gh("/repos/votingworks/vxsuite/pulls?x=1", "POST", host=API), "allow")
+check("prnew/forbidden_org",     gh("/repos/torvalds/linux/pulls", "POST", host=API), "deny")
+# anchored at /pulls: no subpath rides along on POST
+check("prnew/reviews_subpath",   gh("/repos/votingworks/vxsuite/pulls/9054/reviews", "POST", host=API), "deny")
+check("prnew/comments_subpath",  gh("/repos/votingworks/vxsuite/pulls/9054/comments", "POST", host=API), "deny")
+check("prnew/trailing_slash",    gh("/repos/votingworks/vxsuite/pulls/", "POST", host=API), "deny")
+check("prnew/pulls_prefix",      gh("/repos/votingworks/vxsuite/pullsx", "POST", host=API), "deny")
+# other methods on the collection stay shut
+check("prnew/put_denied",        gh("/repos/votingworks/vxsuite/pulls", "PUT", host=API), "deny")
+check("prnew/delete_denied",     gh("/repos/votingworks/vxsuite/pulls", "DELETE", host=API), "deny")
+# POST must not become a general REST write hole on the repo
+check("prnew/issues_denied",     gh("/repos/votingworks/vxsuite/issues", "POST", host=API), "deny")
+check("prnew/forks_denied",      gh("/repos/votingworks/vxsuite/forks", "POST", host=API), "deny")
+check("prnew/encoded_traversal",
+      gh("/repos/votingworks/vxsuite%2f..%2f..%2ftorvalds%2flinux/pulls", "POST", host=API), "deny")
+check("prnew/plain_traversal",
+      gh("/repos/votingworks/vxsuite/../../torvalds/linux/pulls", "POST", host=API), "deny")
 
 # ---- PR merge (REST): PUT /pulls/{n}/merge and /merge-async, org-gated ----
 # the exact shapes seen in the deny log (PR 9099, 2026-08-10)

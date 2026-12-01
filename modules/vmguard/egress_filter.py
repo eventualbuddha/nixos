@@ -205,6 +205,22 @@ PR_UPDATE_RE = re.compile(
     r"^/repos/(?P<owner>[A-Za-z0-9._-]+)/(?P<repo>[A-Za-z0-9._-]+)"
     r"/pulls/[0-9]+$")
 
+# Open a pull request (REST): POST /repos/{owner}/{repo}/pulls. T3's built-in "create PR" goes
+# this way, not through GraphQL: one deny on 2026-12-01 at 10:58, surfaced in T3 as "GitHub
+# returned HTTP 403" from createChangeRequest (NOTES 68).
+#
+# Transport parity like PR_UPDATE_RE and MERGE_PR_RE, not a new permission: `createPullRequest`
+# has been an allowed GraphQL mutation since NOTES 14. The PR lands in the repo named in the
+# path, which is what's checked against WRITE_ORGS. The body's `head` may name a branch in a
+# fork, but that only chooses which commits the PR proposes. It writes nothing to the fork.
+#
+# Org-scoped off the RAW path with the same unreserved-only charset as the rules above, and
+# anchored at `/pulls` so no subpath rides along: POST on /pulls/{n}/reviews, /pulls/{n}/comments
+# etc. does not match and stays denied.
+PR_CREATE_RE = re.compile(
+    r"^/repos/(?P<owner>[A-Za-z0-9._-]+)/(?P<repo>[A-Za-z0-9._-]+)"
+    r"/pulls$")
+
 # Merge a pull request (REST): PUT /repos/{owner}/{repo}/pulls/{n}/merge, and the /merge-async
 # variant that returns before the merge finishes.
 #
@@ -1292,7 +1308,7 @@ def _handle_codeload(flow):
 def _handle_github_api(flow):
     """api.github.com: REST reads (GET/HEAD) and GraphQL reads always allowed; GraphQL
     mutations allowed only for PR/issue ops scoped to WRITE_ORGS. The REST write families
-    (stacked PRs, reviewer requests, review replies, PR update/merge, branch delete/rename,
+    (stacked PRs, reviewer requests, review replies, PR create/update/merge, branch delete/rename,
     comment edit/deletion) are org-gated off the URL path. PAT injected host-side. Everything
     else denied."""
     m = flow.request.method
@@ -1325,6 +1341,9 @@ def _handle_github_api(flow):
         mo = STACK_WRITE_RE.match(path_only)               # stacked PRs: create/add/unstack
         if mo:
             return _path_write_decision(flow, mo, "stack write to", stack=True)
+        mo = PR_CREATE_RE.match(path_only)                 # open a PR
+        if mo:
+            return _path_write_decision(flow, mo, "PR create in", pr_create=True)
         mo = REVIEWERS_WRITE_RE.match(path_only)           # add a reviewer
         if mo:
             return _path_write_decision(flow, mo, "reviewer request on", reviewers=True)

@@ -1903,6 +1903,21 @@ needs doing, and how to back everything out.
     - Tests +7.
     - Deploy: `./apply.sh` on `work`, then on `judy`.
 
+68. **PR creation over REST: `POST /repos/{o}/{r}/pulls` (2026-12-01, on request).** T3's built-in
+    "create PR" failed with `Source control provider github failed in createChangeRequest: GitHub
+    returned HTTP 403.` The deny log had `POST /repos/votingworks/vxsuite/pulls` →
+    `api.github.com write/mutation denied` (10:58:01). T3 opens PRs over REST, not GraphQL.
+    - **`PR_CREATE_RE`**, POST only, anchored at `/pulls`. Transport parity for
+      `createPullRequest`, which has been in `MUTATION_ALLOW` since item 14, like `PR_UPDATE_RE`
+      (29) and `MERGE_PR_RE` (31). The PR lands in the repo in the path, which is what's checked
+      against WRITE_ORGS. A fork `head` in the body only picks the commits proposed.
+    - `stack/not_a_stack_path` used `POST /pulls` as its "still denied" example. It now uses
+      `POST /issues`, which stays denied.
+    - Tests +15: allow per org and case-folding, query string, forbidden org, `%2f` and plain
+      traversal, subpaths (`/pulls/{n}/reviews`, `/comments`), trailing slash, `/pullsx`, other
+      methods, and neighbouring collections (`/issues`, `/forks`) pinned denied.
+    - Deploy: `./apply.sh` on `work`, then on `judy`.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
