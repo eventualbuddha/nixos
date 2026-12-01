@@ -1886,6 +1886,23 @@ needs doing, and how to back everything out.
     - Tests now 708 cases (+15).
     - Deploy: `./apply.sh` on `work`, then on `judy`.
 
+67. **PR file "Viewed" toggle: `markFileAsViewed` / `unmarkFileAsViewed`, plus a scanner fix for
+    directives (2026-12-01, on request).** T3 couldn't toggle "Viewed" on PR files. The deny log
+    had `op not in allowlist` with `ops=include,markFileAsViewed,skip,unmarkFileAsViewed` (10:22).
+    That was two bugs:
+    - **The scanner read directive names as fields.** T3's `SetFileViewed` sends both ops in one
+      document, `markFileAsViewed(...)@include(if:$viewed)` beside
+      `unmarkFileAsViewed(...)@skip(if:$viewed)`. `_scan_mutation_fields` stepped over the `@`
+      and took `include`/`skip` as top-level fields. It now consumes `@name` (a bare `@` fails
+      closed). That loses no gate: a directive only gates a field that is still listed and still
+      checked, and a test pins that `@skip` can't cover a `deleteRepository` beside an allowed op.
+    - **The ops weren't allowed.** Both are now in `MUTATION_ALLOW`. This is reviewer-private
+      state on one PR, with no content beyond a path and a flag. The target is `pullRequestId`
+      (a top-level variable in T3's document), and the existing PullRequest fragment in
+      `_RESOLVE_Q` resolves it, so the WRITE_ORGS gate applies unchanged.
+    - Tests +7.
+    - Deploy: `./apply.sh` on `work`, then on `judy`.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two

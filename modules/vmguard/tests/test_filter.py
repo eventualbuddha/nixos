@@ -1217,6 +1217,24 @@ check("ro66/dprint_post",         gh("/", "POST", host="plugins.dprint.dev"), "d
 check("ro66/dprint_no_creds",     hdrs("/json-0.25.2.wasm", "GET", "plugins.dprint.dev"), {})
 check("ro66/dprint_other_sub",    gh("/", "GET", host="api.dprint.dev"), "deny")
 
+# ---- PR file "Viewed" toggle, NOTES 67: directives are not fields; mark/unmark org-gated ----
+# the exact document T3's SetFileViewed sends (packages/source-control-github, pullRequestMutations)
+VIEWED_Q = ("mutation SetFileViewed($pullRequestId:ID!,$path:String!,$viewed:Boolean!){"
+            "markFileAsViewed(input:{pullRequestId:$pullRequestId path:$path})@include(if:$viewed){clientMutationId} "
+            "unmarkFileAsViewed(input:{pullRequestId:$pullRequestId path:$path})@skip(if:$viewed){clientMutationId}}")
+VIEWED_V = {"pullRequestId": "PR_1", "path": "src/a.ts", "viewed": True}
+check("viewed/scan_skips_directives", S(VIEWED_Q), (True, ["markFileAsViewed", "unmarkFileAsViewed"]))
+check("viewed/scan_directive_spaced", S("mutation{a: createIssue(input:$i) @include(if: $x) {issue{id}}}"), (True, ["createIssue"]))
+check("viewed/scan_bare_at",          S("mutation{createIssue(input:$i)@ {issue{id}}}"), (None, None))
+check("viewed/allowed",               decide(VIEWED_Q, VIEWED_V, {"votingworks"}), "mutation-ok")
+check("viewed/forbidden_org",         decide(VIEWED_Q, VIEWED_V, {"torvalds"}), "deny")
+check("viewed/collects_pr_id",        gf._collect_node_ids([{"variables": VIEWED_V}]), {"PR_1"})
+# a directive must not hide a disallowed op beside an allowed one
+check("viewed/directive_no_cover",
+      why("mutation{markFileAsViewed(input:$i)@include(if:true){clientMutationId} "
+          "deleteRepository(input:$j)@skip(if:false){clientMutationId}}", VIEWED_V, {"votingworks"}),
+      "op not in allowlist")
+
 try:
     os.remove(os.environ["VMGUARD_DENYLOG"])
 except OSError:

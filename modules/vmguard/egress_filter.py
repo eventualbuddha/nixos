@@ -129,6 +129,11 @@ MUTATION_ALLOW = {
     # already have posted via addPullRequestReviewThreadReply. Needs the PullRequestReviewComment
     # fragment in _RESOLVE_Q, added alongside this line.
     "updatepullrequestreviewcomment",
+    # The per-file "Viewed" checkbox in a PR's Files tab (NOTES 67). Reviewer-private state on
+    # one PR: no content, just a path and a flag, so as narrow as resolveReviewThread. Target is
+    # pullRequestId, which the PullRequest fragment in _RESOLVE_Q already resolves. Both halves,
+    # because T3 sends them together in one document and lets @include/@skip pick one.
+    "markfileasviewed", "unmarkfileasviewed",
     "addlabelstolabelable", "removelabelsfromlabelable",
 }
 
@@ -367,6 +372,17 @@ def _scan_mutation_fields(doc):
                 paren += 1; i += 1; continue
             if c == ')':
                 paren -= 1; i += 1; continue
+            if c == '@':                                   # directive: `@include(if:$v)`
+                # Its name is not a field, and before NOTES 67 it was read as one: T3's
+                # SetFileViewed sends `markFileAsViewed(...)@include(if:$viewed)` beside
+                # `unmarkFileAsViewed(...)@skip(if:$viewed)`, and the scan reported ops
+                # include/skip -> "op not in allowlist". Skipping the name loses nothing: a
+                # directive can only gate a field that is still listed, and its `(...)`
+                # arguments fall to the paren tracking above like any field's.
+                m = _IDENT.match(doc, i + 1)
+                if not m:
+                    return None, None
+                i = m.end(); continue
             if c == '{':
                 depth += 1
                 if depth == 1:
