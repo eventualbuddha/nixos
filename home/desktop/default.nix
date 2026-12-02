@@ -18,5 +18,6 @@ _:
     ./helium.nix
     ./t3code.nix
     ./herdr-app.nix
+    ./taildrop.nix
   ];
 }

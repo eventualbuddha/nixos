@@ -167,6 +167,14 @@ in
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
   networking.firewall.allowedUDPPorts = [ config.services.tailscale.port ];
 
+  # brian as tailscaled's operator, so `tailscale serve` and `tailscale file
+  # get` run without sudo -- which work's vx-t3-serve user unit
+  # (home/vx-t3.nix) and the Taildrop receiver (home/desktop/taildrop.nix)
+  # depend on. It had been set by hand once on work and lived only in
+  # /var/lib/tailscale; declared, it is re-applied by tailscaled-set.service on
+  # every switch, and `tailscale set` touches only the flags it is given.
+  services.tailscale.extraSetFlags = [ "--operator=brian" ];
+
   # MagicDNS answers tailnet names and forwards the rest to the system base
   # config, which under DHCP is the router -- whose resolver answers in ~1s
   # against 23ms here. IPv4 only: neither machine has an IPv6 default route.
