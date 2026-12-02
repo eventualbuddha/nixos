@@ -63,4 +63,7 @@ in
   # hand-written ~/.config/fish/conf.d/local-bin.fish; this makes it declarative
   # and machine-independent.)
   home.sessionPath = [ "${config.home.homeDirectory}/.local/bin" ];
+
+  # User-level instructions Claude Code loads in every repo.
+  home.file.".claude/CLAUDE.md".source = ./claude-instructions.md;
 }
