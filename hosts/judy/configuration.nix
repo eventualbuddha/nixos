@@ -100,6 +100,19 @@ in
       IdentitiesOnly yes
   '';
 
+  # The root partition is LUKS2, unlocked with a passphrase typed at boot. This
+  # is what makes the passphrase-less ~/.ssh/id_ed25519 (the `Host *` block in
+  # ../common.nix) an acceptable trade: a stolen laptop's disk is unreadable
+  # without that passphrase. No TPM unlock on purpose: it would boot a thief
+  # straight to the login screen, leaving the key behind the login alone.
+  #
+  # The btrfs filesystem inside keeps its UUID, so the mounts in
+  # ./hardware-configuration.nix are unchanged. The partition is named by
+  # PARTUUID, which encryption does not change. (/boot stays unencrypted, as
+  # it must for the firmware to read it.)
+  boot.initrd.luks.devices.cryptroot.device =
+    "/dev/disk/by-partuuid/eeea21b8-5b9c-43b8-8d66-025a64aed0e7";
+
   # judy has 16G RAM and no swap, which meant a heavy from-source build (e.g.
   # bambu-studio's CGAL/OpenCASCADE/wxWidgets dependency tree) could blow past
   # physical memory and get OOM-killed instead of paging out. zram gives the
