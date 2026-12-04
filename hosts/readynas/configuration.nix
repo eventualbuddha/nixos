@@ -243,8 +243,8 @@ in
   users.users.root.openssh.authorizedKeys.keys = [
     # 1Password key
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBvZDmCn71NMskaJHNVGxvMHiwRvyF/SjA/hFgCkX2K"
-    # judy key
-    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIEulPeKr/e/wXjt/eyDyOrt0UodGzqndfWexz9Aa4v2JAAAABHNzaDo= brian@judy"
+    # judy key (plain ed25519, no passphrase -- see the `Host *` block in hosts/common.nix)
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICUY9X3E8/7sbdQBj5P4ZxTWlZlMtflmEFW0hV3izOLs brian@judy"
     # home: ~/.ssh/readynas_sshfs (encode.sh mobile-sync)
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICA1yyOzbuW24K08bD5uG1gdl5+i9qJHTEG2rOWUNmtA copyparty-sshfs@home"
     # Carried over from ReadyNAS OS's root authorized_keys.
