@@ -339,6 +339,11 @@ in
         HostName 100.108.13.88
         User donovan
 
+      # The ReadyNAS authorizes keys for root only (hosts/readynas), so a bare
+      # `ssh readynas` would otherwise try brian and be refused.
+      Host readynas
+        User root
+
       # The machines that get deployed to and administered by hand, where a
       # session is many short ssh/scp/rsync/nixos-rebuild connections in a row.
       # Reusing one authenticated connection per host makes that one
