@@ -169,6 +169,11 @@ in
     StartupWMClass=bambu-studio
   '';
 
+  # Discord's official (Electron) client, judy only. Runs natively on Wayland
+  # through the NIXOS_OZONE_WL / ELECTRON_OZONE_PLATFORM_HINT session variables
+  # home/desktop/niri.nix sets.
+  home-manager.users.brian.home.packages = [ pkgs.discord ];
+
   # --- Prompt ----------------------------------------------------------------
   #
   # judy keeps the gruvbox-rainbow preset it has always had; home/core/shell.nix
