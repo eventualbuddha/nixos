@@ -2,15 +2,21 @@
 
 judy's root partition (`nvme0n1p2`, btrfs holding `/`, `/home` and `/nix`) is
 converted to LUKS2 without moving the data, using `cryptsetup reencrypt`.
-`configuration.nix` already declares the LUKS device
-(`boot.initrd.luks.devices.cryptroot`), so once the partition is encrypted the
-next boot asks for the passphrase and mounts everything as before.
+`configuration.nix` declares the LUKS device
+(`boot.initrd.luks.devices.cryptroot`) behind `encrypted`, so once the
+partition is encrypted the next boot asks for the passphrase and mounts
+everything as before.
 
 ## 0. Before you start
 
-- **Back up `/home`** (and anything else you'd miss) somewhere off this disk.
-  Reencryption rewrites every block. It is resumable after a crash or power
-  loss, but a backup is what covers the case where it isn't.
+- **Take a fresh backup.** Reencryption rewrites every block. It is resumable
+  after a crash or power loss, but a backup is what covers the case where it
+  isn't. Run judy's restic backup to planb and confirm it finished:
+
+  ```sh
+  sudo systemctl start restic-backups-judy
+  sudo systemctl status restic-backups-judy    # inactive (dead), status=0/SUCCESS
+  ```
 - **Plug in the charger.**
 - **Choose the passphrase now and put it in 1Password.** There is no other way
   in: no TPM slot, no recovery key.
@@ -18,6 +24,8 @@ next boot asks for the passphrase and mounts everything as before.
   `cryptsetup` and `btrfs`).
 
 ## 1. Install the generation that expects LUKS
+
+Set `encrypted = true;` at the top of `configuration.nix`, commit it, then:
 
 ```sh
 cd ~/nixos && ./apply.sh

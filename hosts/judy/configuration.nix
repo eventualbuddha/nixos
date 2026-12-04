@@ -2,7 +2,12 @@
 # ../common.nix -- this file should only grow hardware quirks specific to this
 # box (GPU driver, extra kernel params, etc).
 
-{ pkgs, inputs, ... }:
+{
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
 
 let
   # judy's own vxsuite guest's address on the `vmguard` bridge -- a static DHCP
@@ -12,12 +17,18 @@ let
   # keeping both hosts identical is what lets a guest image move between them
   # without its baked-in proxy config needing a thought.
   guestAddr = "192.168.124.179";
+
+  # Whether the root partition is LUKS yet. Flip to true only as part of the
+  # procedure in ./ENCRYPTION.md: with it on, the default boot entry expects an
+  # encrypted partition and will not boot an unencrypted one.
+  encrypted = false;
 in
 {
   imports = [
     ./hardware-configuration.nix
     ../common.nix
     ../../modules/vmguard.nix
+    ../../modules/healthchecks.nix
     inputs.nix-flatpak.nixosModules.nix-flatpak
   ];
 
@@ -110,8 +121,55 @@ in
   # ./hardware-configuration.nix are unchanged. The partition is named by
   # PARTUUID, which encryption does not change. (/boot stays unencrypted, as
   # it must for the firmware to read it.)
-  boot.initrd.luks.devices.cryptroot.device =
-    "/dev/disk/by-partuuid/eeea21b8-5b9c-43b8-8d66-025a64aed0e7";
+  boot.initrd.luks.devices = lib.mkIf encrypted {
+    cryptroot.device = "/dev/disk/by-partuuid/eeea21b8-5b9c-43b8-8d66-025a64aed0e7";
+  };
+
+  # --- Backups: judy -> planb ------------------------------------------------
+  #
+  # /home/brian to planb's append-only restic server, as home and backup do.
+  # Client-side encrypted, so the copy of ~/.ssh/id_ed25519 in it is as safe on
+  # planb's drive as the LUKS volume keeps it here.
+  #
+  # Secrets (root-only, NOT in the store / git; escrow both in 1Password):
+  #   /root/restic/judy.pass  repo ENCRYPTION key. Lose it = lose the backup.
+  #   /root/restic/judy.env   RESTIC_REST_USERNAME=judy / RESTIC_REST_PASSWORD=...
+  #                           (the `judy` entry in planb's .htpasswd).
+  #
+  # Excluded: caches, container images, toolchains and package downloads, all
+  # of which rebuild or re-download themselves.
+  services.restic.backups.judy = {
+    repository = "rest:http://planb:8000/judy/";
+    passwordFile = "/root/restic/judy.pass";
+    environmentFile = "/root/restic/judy.env";
+    initialize = true;
+    paths = [ "/home/brian" ];
+    exclude = [
+      "/home/brian/.cache"
+      "/home/brian/.local/share/containers"
+      "/home/brian/.local/share/Trash"
+      "/home/brian/.var/app/*/cache"
+      "/home/brian/.rustup"
+      "/home/brian/.cargo/registry"
+      "/home/brian/.cargo/git"
+      "/home/brian/.npm"
+      "/home/brian/go/pkg/mod"
+      "**/node_modules"
+    ];
+    extraBackupArgs = [ "--exclude-caches" ];
+    # A laptop is often asleep or off at any fixed hour. Persistent runs a
+    # missed backup at the next boot or resume.
+    timerConfig = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "1h";
+      Persistent = true;
+    };
+  };
+
+  # Dead man's switch (../../modules/healthchecks.nix). Check "judy -> planb":
+  # daily, with a grace long enough to cover the laptop being shut for a few
+  # days. URL in /root/healthchecks/restic-backups-judy.url.
+  services.healthchecks-ping.restic-backups-judy = { };
 
   # judy has 16G RAM and no swap, which meant a heavy from-source build (e.g.
   # bambu-studio's CGAL/OpenCASCADE/wxWidgets dependency tree) could blow past
