@@ -37,8 +37,22 @@ previous generation in the systemd-boot menu to get back in.
 
 ## 2. Encrypt, from the USB stick
 
-Boot the stick (on the Framework: F12 at power-on for the boot menu), then
-open a terminal:
+Boot the stick (on the Framework: F12 at power-on for the boot menu). The
+minimal installer drops you at a shell. `./encrypt-root.sh` does all of steps
+2 and 3. It's on judy's /boot, which encryption never touches. Copy it into the
+live system's RAM before running it, since bash reads a script as it goes:
+
+```sh
+sudo -i
+mount /dev/nvme0n1p1 /mnt && cp /mnt/encrypt-root.sh /tmp && umount /mnt
+bash /tmp/encrypt-root.sh
+```
+
+It checks the partition (PARTUUID and btrfs UUID) before changing anything,
+asks you to type `ENCRYPT`, then asks for the new passphrase twice and once
+more to check the result. If it's interrupted, run it again: it resumes. If
+/boot doesn't have it (`cp /path/to/encrypt-root.sh /boot` from judy puts it
+there), or to do it by hand, the manual steps follow.
 
 ```sh
 sudo -i
