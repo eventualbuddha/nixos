@@ -21,7 +21,7 @@ let
   # Whether the root partition is LUKS yet. Flip to true only as part of the
   # procedure in ./ENCRYPTION.md: with it on, the default boot entry expects an
   # encrypted partition and will not boot an unencrypted one.
-  encrypted = false;
+  encrypted = true;
 in
 {
   imports = [
