@@ -394,6 +394,36 @@ in
     openFirewall = true;
   };
 
+  # --- restic REST server (local backup target) ------------------------------
+  #
+  # Where judy backs up: on the LAN, so a daytime backup (when the laptop is
+  # actually on) doesn't use the uplink. backup's nightly NAS -> planb run
+  # carries these repos offsite as part of /data, so they need no second push.
+  #
+  # Set up like planb's (hosts/planb/configuration.nix explains the flags):
+  # append-only, one htpasswd login per client confined to its own /<user>/
+  # repo, and only client-side-encrypted data, so this box holds no key that
+  # can read it. Reached over the tailnet only: tailscale0 is a trusted
+  # interface and :8000 is not opened on the LAN.
+  #
+  # Not in a Samba share's own folder (Backups is guest-writable), but under
+  # /data, so the `data` share -- which backup mounts as admin, a Samba admin
+  # user with root access on that share -- still includes it. Client
+  # credentials go in /data/restic/.htpasswd (`htpasswd -B /data/restic/.htpasswd
+  # <client>`, then `chown restic:restic`).
+  services.restic.server = {
+    enable = true;
+    listenAddress = "8000";
+    dataDir = "/data/restic";
+    appendOnly = true;
+    privateRepos = true;
+    prometheus = false;
+  };
+
+  # Don't start until the data volume is mounted, or the server would create an
+  # empty dataDir under an unmounted /data and clients would push into it.
+  systemd.services.restic-rest-server.unitConfig.RequiresMountsFor = [ "/data" ];
+
   # --- Disk health -----------------------------------------------------------
 
   services.smartd = {
@@ -440,6 +470,7 @@ in
     smartmontools
     kexec-tools
     rsync
+    apacheHttpd # htpasswd, for restic server client logins
   ];
 
   # First NixOS on this box. Do not bump on upgrades.

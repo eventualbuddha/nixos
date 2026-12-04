@@ -125,21 +125,24 @@ in
     cryptroot.device = "/dev/disk/by-partuuid/eeea21b8-5b9c-43b8-8d66-025a64aed0e7";
   };
 
-  # --- Backups: judy -> planb ------------------------------------------------
+  # --- Backups: judy -> readynas -> planb ------------------------------------
   #
-  # /home/brian to planb's append-only restic server, as home and backup do.
-  # Client-side encrypted, so the copy of ~/.ssh/id_ed25519 in it is as safe on
-  # planb's drive as the LUKS volume keeps it here.
+  # /home/brian to the NAS's append-only restic server (hosts/readynas), not
+  # straight to planb: judy is usually off overnight, so its backups run in the
+  # daytime, and the NAS is on the LAN where planb is behind the uplink. backup's
+  # nightly NAS -> planb run then carries this repo offsite with the rest of
+  # /data. Client-side encrypted, so the copy of ~/.ssh/id_ed25519 in it is as
+  # safe on either box as the LUKS volume keeps it here.
   #
   # Secrets (root-only, NOT in the store / git; escrow both in 1Password):
   #   /root/restic/judy.pass  repo ENCRYPTION key. Lose it = lose the backup.
   #   /root/restic/judy.env   RESTIC_REST_USERNAME=judy / RESTIC_REST_PASSWORD=...
-  #                           (the `judy` entry in planb's .htpasswd).
+  #                           (the `judy` entry in readynas's /data/restic/.htpasswd).
   #
   # Excluded: caches, container images, toolchains and package downloads, all
   # of which rebuild or re-download themselves.
   services.restic.backups.judy = {
-    repository = "rest:http://planb:8000/judy/";
+    repository = "rest:http://readynas:8000/judy/";
     passwordFile = "/root/restic/judy.pass";
     environmentFile = "/root/restic/judy.env";
     initialize = true;
@@ -166,7 +169,7 @@ in
     };
   };
 
-  # Dead man's switch (../../modules/healthchecks.nix). Check "judy -> planb":
+  # Dead man's switch (../../modules/healthchecks.nix). Check "judy -> readynas":
   # daily, with a grace long enough to cover the laptop being shut for a few
   # days. URL in /root/healthchecks/restic-backups-judy.url.
   services.healthchecks-ping.restic-backups-judy = { };

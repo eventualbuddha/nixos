@@ -11,7 +11,7 @@ everything as before.
 
 - **Take a fresh backup.** Reencryption rewrites every block. It is resumable
   after a crash or power loss, but a backup is what covers the case where it
-  isn't. Run judy's restic backup to planb and confirm it finished:
+  isn't. Run judy's restic backup to the NAS and confirm it finished:
 
   ```sh
   sudo systemctl start restic-backups-judy
