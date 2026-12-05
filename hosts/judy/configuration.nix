@@ -215,6 +215,10 @@ in
   # onto X11 through xwayland-satellite (above), since it crashes on niri's
   # native Wayland.
   services.flatpak.packages = [ "com.bambulab.BambuStudio" ];
+  services.flatpak.update.auto = {
+    enable = true;
+    onCalendar = "weekly";
+  };
   services.flatpak.overrides.settings."com.bambulab.BambuStudio" = {
     Context.sockets = [
       "x11"
