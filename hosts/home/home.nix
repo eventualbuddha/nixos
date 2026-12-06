@@ -62,6 +62,26 @@ let
         BindsTo = after;
       };
     };
+
+  # Write a consistent copy of summer's database to stdout, while it serves.
+  summer-backup = pkgs.writeShellApplication {
+    name = "summer-backup";
+    runtimeInputs = [ pkgs.podman ];
+    text = ''
+      podman exec summer-app sh -c \
+        'f=/tmp/summer-backup.db; rm -f "$f" && summer backup "$f" >&2 && cat "$f" && rm "$f"'
+    '';
+  };
+
+  # Rebuild summer's image from the checkout and restart it onto the new one.
+  summer-rebuild = pkgs.writeShellApplication {
+    name = "summer-rebuild";
+    runtimeInputs = [ pkgs.podman ];
+    text = ''
+      podman build -t localhost/summer-app:latest "$HOME/code/summer"
+      systemctl --user restart podman-summer-app.service
+    '';
+  };
 in
 {
   imports = [ ../../home/core ];
@@ -80,6 +100,9 @@ in
     networks.summer = { };
 
     volumes = {
+      # summer's SQLite database (/data/summer.db in summer-app).
+      summer-db = { };
+      # The old SurrealDB backend's data, kept for a rollback until it's retired.
       summer-data = { };
       tailscale-summer-state = { };
       tailscale-code-state = { };
@@ -88,6 +111,8 @@ in
     containers = {
       # --- summer: https://summer.tail42107.ts.net -------------------------
 
+      # The old backend, no longer used by summer-app: kept running, untouched since the
+      # cutover to SQLite (2026-12-06), for a rollback. Retire it and summer-data later.
       summer-surrealdb = {
         # Pinned to what Fedora ran (3.1.2): surrealkv's on-disk format is
         # what the imported volume holds. Bump deliberately, after a backup.
@@ -99,25 +124,18 @@ in
         volumes = [ "summer-data.volume:/data:U" ];
       };
 
+      # The Rust server, serving the web app and its API from SQLite in summer-db.
       # Built from ~/code/summer by `summer-rebuild` below, not by a quadlet
       # .build unit: a boot-time build would make summer's availability after
-      # a power cut depend on the network and on npm.
+      # a power cut depend on the network, npm and crates.io.
       summer-app = {
         image = "localhost/summer-app:latest";
         autoStart = true;
+        # On summer.network only so `summer import-surreal` can reach the old backend.
         network = "summer.network";
-        environment = {
-          NODE_ENV = "production";
-          SURREALDB_URL = "http://summer-surrealdb:8000";
-          SURREALDB_NAMESPACE = "summer";
-          SURREALDB_DATABASE = "summer";
-        };
+        volumes = [ "summer-db.volume:/data:U" ];
         # Loopback only. (On Fedora it was 3000:3000 -- open to the LAN.)
         ports = [ "127.0.0.1:3000:3000" ];
-        extraConfig.Unit = {
-          Requires = [ "podman-summer-surrealdb.service" ];
-          After = [ "podman-summer-surrealdb.service" ];
-        };
       };
 
       # Shares summer-app's netns, so it reaches the app at 127.0.0.1:3000.
@@ -155,13 +173,65 @@ in
   };
 
   home.packages = [
-    # Rebuild summer's image from the checkout and restart it onto the new one.
+    summer-backup
+    summer-rebuild
+
+    # Deploy a commit of summer's main: back up, pull, rebuild, check it serves.
+    # summer's CI runs this after a green run on main, through a key in
+    # authorized_keys (configuration.nix) that can run nothing else; it passes
+    # the commit as the ssh command. Skips the deploy if main has moved on,
+    # since the newer commit's run will deploy it.
     (pkgs.writeShellApplication {
-      name = "summer-rebuild";
-      runtimeInputs = [ pkgs.podman ];
+      name = "summer-deploy";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.curl
+        pkgs.findutils
+        pkgs.git
+        pkgs.openssh
+        pkgs.podman
+        pkgs.util-linux
+        summer-backup
+        summer-rebuild
+      ];
       text = ''
-        podman build -t localhost/summer-app:latest "$HOME/code/summer"
-        systemctl --user restart podman-summer-app.service
+        sha="''${SSH_ORIGINAL_COMMAND:-''${1:-}}"
+        if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "usage: summer-deploy <full commit sha>" >&2
+          exit 2
+        fi
+
+        exec 9>"''${XDG_RUNTIME_DIR:-/tmp}/summer-deploy.lock"
+        flock 9
+
+        cd "$HOME/code/summer"
+        git fetch -q origin main
+        main="$(git rev-parse origin/main)"
+        if [[ "$main" != "$sha" ]]; then
+          echo "main is at $main, not $sha; leaving the deploy to its run"
+          exit 0
+        fi
+
+        # Keep the newest 10 pre-deploy backups (~200 MB each).
+        backups="$HOME/summer-backups"
+        backup="$backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).db"
+        summer-backup >"$backup"
+        echo "backed up to $backup ($(du -h "$backup" | cut -f1))"
+        find "$backups" -maxdepth 1 -name 'pre-deploy-*.db' -printf '%T@ %p\n' |
+          sort -rn | tail -n +11 | cut -d' ' -f2- | xargs -r rm -v --
+
+        git merge -q --ff-only "$sha"
+        summer-rebuild
+
+        for _ in $(seq 60); do
+          if curl -sf -o /dev/null http://127.0.0.1:3000/api/settings; then
+            echo "deployed $(git log --oneline -1)"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "summer isn't answering on :3000 after the rebuild" >&2
+        exit 1
       '';
     })
   ];

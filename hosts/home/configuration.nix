@@ -70,6 +70,14 @@ let
     };
     text = builtins.readFile ./encode.sh;
   };
+
+  # Full logins for brian and root.
+  adminKeys = [
+    # 1Password key
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBvZDmCn71NMskaJHNVGxvMHiwRvyF/SjA/hFgCkX2K"
+    # judy key (plain ed25519, no passphrase -- see the `Host *` block in hosts/common.nix)
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICUY9X3E8/7sbdQBj5P4ZxTWlZlMtflmEFW0hV3izOLs brian@judy"
+  ];
 in
 {
   imports = [
@@ -203,16 +211,14 @@ in
     shell = pkgs.fish;
     # Unattended: start the rootless podman units at boot, not at first login.
     linger = true;
-    openssh.authorizedKeys.keys = [
-      # 1Password key
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINBvZDmCn71NMskaJHNVGxvMHiwRvyF/SjA/hFgCkX2K"
-      # judy key (plain ed25519, no passphrase -- see the `Host *` block in hosts/common.nix)
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICUY9X3E8/7sbdQBj5P4ZxTWlZlMtflmEFW0hV3izOLs brian@judy"
+    openssh.authorizedKeys.keys = adminKeys ++ [
+      # summer's CI deploy job (a Forgejo secret): it can only run summer-deploy
+      # (home.nix), which deploys origin/main if it's still the given commit.
+      ''restrict,command="/etc/profiles/per-user/brian/bin/summer-deploy" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBE+yilJQ8v8j62GZltF1w6s3RZxHD87uUL7k0SCQk0V summer CI deploy''
     ];
   };
 
-  users.users.root.openssh.authorizedKeys.keys =
-    config.users.users.brian.openssh.authorizedKeys.keys;
+  users.users.root.openssh.authorizedKeys.keys = adminKeys;
 
   # sudo asks for brian's password (set by hand with `passwd`; users are
   # mutable). Deploys don't need it: they go in as root@home, whose key-only
@@ -445,20 +451,18 @@ in
       "/home/brian/code"
     ];
     exclude = [ "/home/brian/code/**/node_modules" ];
-    # summer's SurrealDB, exported to a logical dump while it runs. The raw
-    # surrealkv files in the volume aren't safe to copy live. The container is
-    # rootless, so this runs podman as brian. If the export fails, the whole
-    # backup fails -- loudly, in `systemctl --failed` -- rather than quietly
-    # skipping summer.
+    # summer's SQLite database, copied consistently while it serves by
+    # `summer-backup` (home.nix): the live file in the volume isn't safe to copy.
+    # The container is rootless, so this runs as brian. If the copy fails, the
+    # whole backup fails -- loudly, in `systemctl --failed` -- rather than
+    # quietly skipping summer. The last SurrealDB dump (summer.surql) stays as is.
     backupPrepareCommand = ''
       install -d -m 700 /var/backup/summer
       ${pkgs.util-linux}/bin/runuser -u brian -- \
         env XDG_RUNTIME_DIR=/run/user/${toString config.users.users.brian.uid} \
-        ${pkgs.podman}/bin/podman exec summer-surrealdb \
-          /surreal export --log none --endpoint http://127.0.0.1:8000 \
-            --namespace summer --database summer - \
-        > /var/backup/summer/summer.surql.tmp
-      mv /var/backup/summer/summer.surql.tmp /var/backup/summer/summer.surql
+        /etc/profiles/per-user/brian/bin/summer-backup \
+        > /var/backup/summer/summer.db.tmp
+      mv /var/backup/summer/summer.db.tmp /var/backup/summer/summer.db
     '';
     timerConfig = {
       OnCalendar = "03:00"; # after the 02:30 forgejo dump
