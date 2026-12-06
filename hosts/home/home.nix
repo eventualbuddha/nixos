@@ -73,13 +73,15 @@ let
     '';
   };
 
-  # Rebuild summer's image from the checkout and restart it onto the new one.
+  # Rebuild summer's image from the checkout and restart it onto the new one,
+  # then drop untagged images older than a week (recent ones are build cache).
   summer-rebuild = pkgs.writeShellApplication {
     name = "summer-rebuild";
     runtimeInputs = [ pkgs.podman ];
     text = ''
       podman build -t localhost/summer-app:latest "$HOME/code/summer"
       systemctl --user restart podman-summer-app.service
+      podman image prune -f --filter until=168h >/dev/null
     '';
   };
 in

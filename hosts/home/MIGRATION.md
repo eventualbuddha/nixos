@@ -3,6 +3,10 @@
 Runbook for moving `home` (i5-10400T, 256 GB NVMe, BD-RE drive) from Fedora to
 `nixosConfigurations.home`. Written and carried out 2026-11-15; steps 2-4 record what was actually run.
 
+Since then summer has moved to SQLite: one `summer-app` container with its
+database in the `summer-db` volume, and no SurrealDB. The summer steps below
+are history; to restore its data today, see [Restoring summer](#restoring-summer).
+
 ## What moves, what doesn't
 
 | Fedora | NixOS | How it moves |
@@ -15,7 +19,7 @@ Runbook for moving `home` (i5-10400T, 256 GB NVMe, BD-RE drive) from Fedora to
 | sshd host keys | sshd | `/etc/ssh/ssh_host_*` copied, so no known_hosts warnings |
 | readynas-sshfs user unit | CIFS automount at `/mnt/nas` | — |
 | — | `rip` + makemkv | new |
-| — | restic → planb | new: Forgejo dump, summer export, ~/notes, ~/code |
+| — | restic → planb | new: Forgejo dump, summer database, ~/notes, ~/code |
 | copyparty, zennotes | dropped (removed 2026-11-15) | — |
 | KDE, browsers, 1Password, ghostty | dropped (headless) | — |
 | rustup, cargo tools, nvim, fish, starship, claude | home/core | — |
@@ -185,9 +189,23 @@ sudo systemctl start forgejo-dump restic-backups-home
 journalctl -u restic-backups-home -e
 ```
 
-The summer export in `backupPrepareCommand` is the step most likely to need a
-tweak: the `surreal export` flags, and running podman as brian from root. Check
-that `/var/backup/summer/summer.surql` is non-empty after the first run.
+The summer copy in `backupPrepareCommand` is the step most likely to need a
+tweak, since it runs podman as brian from root. Check that
+`/var/backup/summer/summer.db` is non-empty after the first run.
+
+### Restoring summer
+
+Each deploy leaves a copy in `~/summer-backups/pre-deploy-*.db` (the newest 10),
+and every night restic stores `/var/backup/summer/summer.db` on planb. To put
+one back:
+
+```sh
+sudo restic-home restore latest --include /var/backup/summer --target /tmp/r   # or use a pre-deploy copy
+systemctl --user stop podman-tailscale-summer podman-summer-app
+podman run --rm -v summer-db:/data -v /tmp/r/var/backup/summer:/r:ro docker.io/library/alpine:3 \
+  sh -c 'rm -f /data/summer.db-wal /data/summer.db-shm && cp /r/summer.db /data/summer.db'
+systemctl --user start podman-summer-app podman-tailscale-summer
+```
 
 ## 6. Secure Boot + TPM2 (unattended reboots)
 
