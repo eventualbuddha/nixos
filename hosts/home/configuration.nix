@@ -282,8 +282,14 @@ in
         ENABLE_PUSH_CREATE_USER = true;
         DEFAULT_PUSH_CREATE_PRIVATE = true;
       };
-      # No runner was ever registered on the old Gitea; leave Actions off.
-      actions.ENABLED = false;
+      # Actions run on the `home` runner below (services.forgejo-runner).
+      actions = {
+        ENABLED = true;
+        # Resolve bare `uses: owner/action@ref` against GitHub rather than
+        # code.forgejo.org's partial mirror, so workflows carried over from
+        # GitHub (e.g. surrealdb/setup-surreal) work unchanged.
+        DEFAULT_ACTIONS_URL = "https://github.com";
+      };
     };
     # Nightly `forgejo dump` (repos + db + config) into /var/lib/forgejo/dump,
     # which restic below picks up. A dump is consistent; a live copy of the
@@ -295,6 +301,57 @@ in
       age = "7d";
     };
   };
+
+  # --- Forgejo Actions runner -----------------------------------------------
+  #
+  # A global (instance-wide) runner, registered once via the admin API
+  # (POST /api/v1/admin/actions/runners). Jobs run in containers on the
+  # system (rootful) podman, so they're isolated from summer's rootless
+  # podman. Job containers reach Forgejo at code.tail42107.ts.net through
+  # the host's MagicDNS like anything else on the box.
+  #
+  # The UUID only identifies the runner; the token is the secret and lives
+  # root-only outside the store (escrow it like restic's below):
+  #   /root/forgejo-runner/token   (chmod 600, the API's "token" field)
+  # Re-registering means a new UUID/token pair: update both.
+  services.forgejo-runner.instances.home = {
+    enable = true;
+    settings = {
+      runner = {
+        # Two, so a run's jobs (summer's build and server) run side by side.
+        capacity = 2;
+        # catthehacker's act images mirror GitHub's ubuntu runners closely
+        # enough (node, git, apt, sudo) for workflows written for GitHub.
+        labels = [
+          "ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-24.04"
+          "ubuntu-24.04:docker://ghcr.io/catthehacker/ubuntu:act-24.04"
+        ];
+      };
+      # Never mount a container engine socket into jobs: with rootful podman
+      # that would hand every workflow root on this box. (The runner itself
+      # finds podman through DOCKER_HOST below; `container.docker_host` would
+      # ALSO mount that socket into each job container.)
+      container.docker_host = "-";
+      # The built-in actions cache (setup-node's `cache: npm`, actions/cache).
+      # Jobs talk to the cache *proxy* at the host's LAN IP; the proxy talks
+      # to the cache server locally. Pin the proxy's port so the firewall
+      # rule below can open just it. Unpinned, it's random, and jobs hang on
+      # the firewall's silent drop.
+      cache = {
+        port = 8088; # cache server: loopback use only, not opened
+        proxy_port = 8089;
+      };
+      server.connections.default = {
+        url = "https://code.tail42107.ts.net/";
+        uuid = "bce1bfcb-bfb1-4a36-a545-bcff1e7bfe16";
+      };
+    };
+    secrets.server.connections.default.token_url = "/root/forgejo-runner/token";
+  };
+  systemd.services.forgejo-runner-home.environment.DOCKER_HOST =
+    "unix:///run/podman/podman.sock";
+  # The cache proxy, from the per-job podman bridges only (not the LAN).
+  networking.firewall.interfaces."podman+".allowedTCPPorts = [ 8089 ];
 
   # --- The NAS ---------------------------------------------------------------
   #
