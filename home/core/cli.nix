@@ -1,6 +1,12 @@
 { pkgs, ... }:
 
 {
+  # fj works out the instance from the repo's git remote; this is the one it
+  # uses outside a repo (or for a repo whose remote is elsewhere). Self-hosted
+  # instances have no OAuth app for `fj auth login`, so log in with a token:
+  # `fj auth add-token` (Settings > Applications on code.tail42107.ts.net).
+  home.sessionVariables.FJ_FALLBACK_HOST = "https://code.tail42107.ts.net";
+
   # Terminal tools that are wanted on every machine, graphical or not -- a
   # headless build VM reached over SSH gets exactly the same shell as the
   # laptop. Deliberately excludes language toolchains: those are per-project
@@ -19,6 +25,7 @@
 
     # CLI quality-of-life
     gh # GitHub CLI
+    forgejo-cli # fj: Forgejo CLI, for code.tail42107.ts.net
     lazygit
     difftastic
     ripgrep # rg
