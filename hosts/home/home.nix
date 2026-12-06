@@ -8,7 +8,7 @@
 # one is a user unit named podman-<name>.service:
 #
 #   systemctl --user status podman-summer-app
-#   journalctl --user -u podman-summer-surrealdb
+#   journalctl --user -u podman-summer-app
 #
 # Unattended: every container sets autoStart, and linger (configuration.nix)
 # starts the user manager at boot, so all of this comes up without a login.
@@ -102,27 +102,12 @@ in
     volumes = {
       # summer's SQLite database (/data/summer.db in summer-app).
       summer-db = { };
-      # The old SurrealDB backend's data, kept for a rollback until it's retired.
-      summer-data = { };
       tailscale-summer-state = { };
       tailscale-code-state = { };
     };
 
     containers = {
       # --- summer: https://summer.tail42107.ts.net -------------------------
-
-      # The old backend, no longer used by summer-app: kept running, untouched since the
-      # cutover to SQLite (2026-12-06), for a rollback. Retire it and summer-data later.
-      summer-surrealdb = {
-        # Pinned to what Fedora ran (3.1.2): surrealkv's on-disk format is
-        # what the imported volume holds. Bump deliberately, after a backup.
-        image = "docker.io/surrealdb/surrealdb:v3.1.2";
-        autoStart = true;
-        exec = "start --log info --bind 0.0.0.0:8000 --unauthenticated --allow-all surrealkv:/data";
-        network = "summer.network";
-        networkAlias = [ "summer-surrealdb" ];
-        volumes = [ "summer-data.volume:/data:U" ];
-      };
 
       # The Rust server, serving the web app and its API from SQLite in summer-db.
       # Built from ~/code/summer by `summer-rebuild` below, not by a quadlet
@@ -131,7 +116,6 @@ in
       summer-app = {
         image = "localhost/summer-app:latest";
         autoStart = true;
-        # On summer.network only so `summer import-surreal` can reach the old backend.
         network = "summer.network";
         volumes = [ "summer-db.volume:/data:U" ];
         # Loopback only. (On Fedora it was 3000:3000 -- open to the LAN.)

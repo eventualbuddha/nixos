@@ -455,7 +455,7 @@ in
     # `summer-backup` (home.nix): the live file in the volume isn't safe to copy.
     # The container is rootless, so this runs as brian. If the copy fails, the
     # whole backup fails -- loudly, in `systemctl --failed` -- rather than
-    # quietly skipping summer. The last SurrealDB dump (summer.surql) stays as is.
+    # quietly skipping summer.
     backupPrepareCommand = ''
       install -d -m 700 /var/backup/summer
       ${pkgs.util-linux}/bin/runuser -u brian -- \
