@@ -3,9 +3,10 @@
 Runbook for moving `home` (i5-10400T, 256 GB NVMe, BD-RE drive) from Fedora to
 `nixosConfigurations.home`. Written and carried out 2026-11-15; steps 2-4 record what was actually run.
 
-Since then summer has moved to SQLite: one `summer-app` container with its
-database in the `summer-db` volume, and no SurrealDB. The summer steps below
-are history; to restore its data today, see [Restoring summer](#restoring-summer).
+Since then summer has moved to SQLite and out of podman: a native user service
+(`summer.service`) with its database in `~/.local/state/summer`, deployed as a
+Nix profile by `summer-deploy`. The summer steps below are history; to restore
+its data today, see [Restoring summer](#restoring-summer).
 
 ## What moves, what doesn't
 
@@ -201,10 +202,10 @@ one back:
 
 ```sh
 sudo restic-home restore latest --include /var/backup/summer --target /tmp/r   # or use a pre-deploy copy
-systemctl --user stop podman-tailscale-summer podman-summer-app
-podman run --rm -v summer-db:/data -v /tmp/r/var/backup/summer:/r:ro docker.io/library/alpine:3 \
-  sh -c 'rm -f /data/summer.db-wal /data/summer.db-shm && cp /r/summer.db /data/summer.db'
-systemctl --user start podman-summer-app podman-tailscale-summer
+systemctl --user stop summer
+rm -f ~/.local/state/summer/summer.db-wal ~/.local/state/summer/summer.db-shm
+cp /tmp/r/var/backup/summer/summer.db ~/.local/state/summer/summer.db
+systemctl --user start summer
 ```
 
 ## 6. Secure Boot + TPM2 (unattended reboots)

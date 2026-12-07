@@ -5,8 +5,8 @@
 #
 # Built with `mkServer` like backup and planb, so it does NOT pull in
 # ../common.nix (the niri desktop). It does pull in home-manager itself, for
-# home/core (shell, editor, claude & co.) and for summer's rootless podman
-# containers -- see ./home.nix.
+# home/core (shell, editor, claude & co.), summer's user service and the
+# rootless podman tailnet sidecars -- see ./home.nix.
 #
 # The one hard requirement on this host: it must come back by itself after a
 # power cut. Every choice below that bears on that is marked "unattended".
@@ -238,9 +238,9 @@ in
     backupFileExtension = "backup";
   };
 
-  # --- Containers (summer) ---------------------------------------------------
+  # --- Containers (tailnet sidecars) -----------------------------------------
 
-  # The containers themselves are rootless quadlets declared in ./home.nix.
+  # The sidecars themselves are rootless quadlets declared in ./home.nix.
   # This is only the system half: newuidmap wrappers, policy, storage config.
   virtualisation.podman.enable = true;
 
@@ -312,8 +312,8 @@ in
   #
   # A global (instance-wide) runner, registered once via the admin API
   # (POST /api/v1/admin/actions/runners). Jobs run in containers on the
-  # system (rootful) podman, so they're isolated from summer's rootless
-  # podman. Job containers reach Forgejo at code.tail42107.ts.net through
+  # system (rootful) podman, so they're isolated from the rootless
+  # sidecars. Job containers reach Forgejo at code.tail42107.ts.net through
   # the host's MagicDNS like anything else on the box.
   #
   # The UUID only identifies the runner; the token is the secret and lives
@@ -452,8 +452,8 @@ in
     ];
     exclude = [ "/home/brian/code/**/node_modules" ];
     # summer's SQLite database, copied consistently while it serves by
-    # `summer-backup` (home.nix): the live file in the volume isn't safe to copy.
-    # The container is rootless, so this runs as brian. If the copy fails, the
+    # `summer-backup` (home.nix): the live file isn't safe to copy.
+    # summer runs as brian, so this does too. If the copy fails, the
     # whole backup fails -- loudly, in `systemctl --failed` -- rather than
     # quietly skipping summer.
     backupPrepareCommand = ''
