@@ -1942,6 +1942,9 @@ needs doing, and how to back everything out.
       telemetry, the API-key host and a neighbouring `run.app` name denied. `cc/cloudcode_gone`
       and `cc/oauth_gone` dropped, since `ag/*_bumped` assert the same thing.
     - Deploy: `./apply.sh` on `work` (and `judy`), then `./apply.sh` on vx to run the bootstrap.
+    - **Same day: the bootstrap was dropped** in favour of T3 Code installing and updating its
+      own managed `agy` runtime. That installer reads the same manifest host and downloads from
+      the same bucket, so the rules above are unchanged.
 
 ## Running it: `Justfile` (RETIRED)
 

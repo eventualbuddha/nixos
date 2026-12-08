@@ -965,7 +965,7 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    "releases.openai.com",
                    #
                    # Antigravity CLI (`agy`), back on request (NOTES 69). The update manifest
-                   # host, read by home/core/antigravity.nix and by `agy update`; the tarball
+                   # host, read by T3 Code's managed install and by `agy update`; the tarball
                    # comes from storage.googleapis.com, already open. www.googleapis.com is
                    # `GET /oauth2/v2/userinfo` after sign-in. Its model backend and OAuth token
                    # endpoint are tunnelled by the unit, like Codex's.
