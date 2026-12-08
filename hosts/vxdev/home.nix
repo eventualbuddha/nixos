@@ -108,10 +108,12 @@ in
   # The guest's T3 server runs as t3code.service (from `t3 service install`), so
   # it is up after a reboot whether or not the desktop app on work is; the app
   # attaches to it over SSH. T3 owns and rewrites the unit, so this drop-in only
-  # adds the proxy.
+  # adds the proxy, plus 20-vmguard.fish's Copilot placeholder for the agents
+  # T3 spawns.
   xdg.configFile."systemd/user/t3code.service.d/vmguard.conf".text = ''
     [Service]
     ${lib.concatMapStringsSep "\n" (e: "Environment=${e}") t3ProxyEnv}
+    Environment=COPILOT_GITHUB_TOKEN=github_pat_vmguard_placeholder_swapped_in_host_side
   '';
   systemd.user.services.t3-update.Service.Environment = t3ProxyEnv;
 
