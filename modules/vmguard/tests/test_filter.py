@@ -712,7 +712,7 @@ check("rop/npm_no_creds",    hdrs("/-/npm/v1/security/advisories/bulk", "POST", 
 # antigravity-unleash.goog, oauth2/www.googleapis.com, lh3.googleusercontent.com) and the two
 # cloudcode-pa OPEN_HOSTS entries went with it, along with the tests that asserted them.
 # storage.googleapis.com stayed, because `claude install` and the native build's self-update
-# fetch their tarballs from it.
+# fetch their tarballs from it. Antigravity came back on 2026-12-08 with fewer hosts (NOTES 69).
 check("cc/tarball",          gh("/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/stable", "GET", host="storage.googleapis.com"), "allow")
 # read-only like the rest of the tier: no writes to the bucket
 check("cc/storage_put",      gh("/claude-code-dist/x", "PUT", host="storage.googleapis.com"), "deny")
@@ -722,10 +722,8 @@ check("cc/storage_no_creds", hdrs("/claude-code-dist/x", "GET", "storage.googlea
 # listing storage.googleapis.com did not open googleapis.com or Google generally
 check("cc/other_googleapis", gh("/x", "GET", host="clients2.google.com"), "deny")
 check("cc/play_log_denied",  gh("/log", "POST", host="play.googleapis.com"), "deny")
-# the retired Antigravity hosts are denied again like any unlisted host
+# antigravity.google (its install.sh) stayed closed when Antigravity came back (NOTES 69)
 check("cc/antigravity_gone", gh("/cli/install.sh", "GET", host="antigravity.google"), "deny")
-check("cc/cloudcode_gone",   gh("/v1internal:loadCodeAssist", "POST", host="cloudcode-pa.googleapis.com"), "deny")
-check("cc/oauth_gone",       gh("/token", "POST", host="oauth2.googleapis.com"), "deny")
 
 # ---- GitButler CLI install (NOTES 35): the five GETs of the install chain, in order ----
 check("gb/install_sh",       gh("/install.sh", "GET", host="gitbutler.com"), "allow")
@@ -783,6 +781,24 @@ check("oa/auth_bumped",      gh("/oauth/token", "POST", host="auth.openai.com"),
 # exact hosts: neither the ChatGPT telemetry subdomain nor the bare domain rides along
 check("oa/ab_denied",        gh("/v1/rgstr", "POST", host="ab.chatgpt.com"), "deny")
 check("oa/bare_denied",      gh("/x", "GET", host="openai.com"), "deny")
+
+# ---- Antigravity (NOTES 69): updater + userinfo read-only; model backend and OAuth tunnelled ----
+AG_UPDATER = "antigravity-cli-auto-updater-974169037036.us-central1.run.app"
+check("ag/manifest",         gh("/manifests/linux_amd64.json", "GET", host=AG_UPDATER), "allow")
+check("ag/manifest_post",    gh("/manifests/linux_amd64.json", "POST", host=AG_UPDATER), "deny")
+check("ag/manifest_creds",   hdrs("/manifests/linux_amd64.json", "GET", AG_UPDATER), {})
+check("ag/tarball",          gh("/antigravity-public/antigravity-cli/1.5.26-5842117080252416/linux-x64/cli_linux_x64.tar.gz", "GET", host="storage.googleapis.com"), "allow")
+check("ag/userinfo",         gh("/oauth2/v2/userinfo", "GET", host="www.googleapis.com"), "allow")
+check("ag/userinfo_post",    gh("/oauth2/v2/userinfo", "POST", host="www.googleapis.com"), "deny")
+check("ag/userinfo_creds",   hdrs("/oauth2/v2/userinfo", "GET", "www.googleapis.com"), {})
+# tunnelled by the unit; if one ever reaches the addon it fails closed
+check("ag/cloudcode_bumped", gh("/v1internal:generateContent", "POST", host="cloudcode-pa.googleapis.com"), "deny")
+check("ag/daily_bumped",     gh("/v1internal:generateContent", "POST", host="daily-cloudcode-pa.googleapis.com"), "deny")
+check("ag/oauth_bumped",     gh("/token", "POST", host="oauth2.googleapis.com"), "deny")
+# exact hosts: telemetry, the API-key backend and other Google names stay denied
+check("ag/play_log",         gh("/log", "POST", host="play.googleapis.com"), "deny")
+check("ag/genlang",          gh("/v1beta/models", "GET", host="generativelanguage.googleapis.com"), "deny")
+check("ag/other_runapp",     gh("/x", "GET", host="evil-974169037036.us-central1.run.app"), "deny")
 
 # ---- PyPI + uv (NOTES 37): index host and payload host both needed ----
 check("py/simple_index",     gh("/simple/python-barcode/", "GET", host="pypi.org"), "allow")

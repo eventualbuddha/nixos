@@ -12,9 +12,10 @@
 # credential-free and read-only, apart from a short list of exact-path POST exceptions
 # (LAUNCHPAD_PATHS, READ_ONLY_POST_PATHS) whose bodies leave the guest uninspected — each is
 # commented where it is defined. Anything not named here is denied and logged.
-# api.anthropic.com / platform.claude.com, and Codex's chatgpt.com / auth.openai.com /
-# api.openai.com, never reach this file at all — the systemd unit tunnels them with
-# --ignore-hosts, so they're never TLS-bumped.
+# api.anthropic.com / platform.claude.com, Codex's chatgpt.com / auth.openai.com /
+# api.openai.com, and Antigravity's {,daily-}cloudcode-pa / oauth2.googleapis.com, never reach
+# this file at all — the systemd unit tunnels them with --ignore-hosts, so they're never
+# TLS-bumped.
 #
 # ONE EXCEPTION to the above, added deliberately: OPEN_HOSTS take any method with any body and
 # are therefore an unrestricted way OUT. See that definition before adding to it.
@@ -833,7 +834,8 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    #
                    # This whole block was originally Google Antigravity's (install script, update
                    # manifest, Unleash flags, OAuth, userinfo, avatar CDN). Antigravity was
-                   # removed on 2026-08-29 and those hosts went with it; storage.googleapis.com
+                   # removed on 2026-08-29 and those hosts went with it (some came back on
+                   # 2026-12-08, NOTES 69, further down this set); storage.googleapis.com
                    # is the one entry that turned out to be load-bearing for something else.
                    "storage.googleapis.com",
 
@@ -961,6 +963,14 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    # installer and Codex's own updater both read it. Only the download host is
                    # here; the hosts Codex talks to once installed are tunnelled by the unit.
                    "releases.openai.com",
+                   #
+                   # Antigravity CLI (`agy`), back on request (NOTES 69). The update manifest
+                   # host, read by home/core/antigravity.nix and by `agy update`; the tarball
+                   # comes from storage.googleapis.com, already open. www.googleapis.com is
+                   # `GET /oauth2/v2/userinfo` after sign-in. Its model backend and OAuth token
+                   # endpoint are tunnelled by the unit, like Codex's.
+                   "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
+                   "www.googleapis.com",
                    #
                    # moshi's image/link CDN (`GET /NZr521Lx`, a short-code path). The narrow
                    # counterpart to api.getmoshi.app in OPEN_HOSTS: this one is content served

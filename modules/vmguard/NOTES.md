@@ -1918,6 +1918,31 @@ needs doing, and how to back everything out.
       methods, and neighbouring collections (`/issues`, `/forks`) pinned denied.
     - Deploy: `./apply.sh` on `work`, then on `judy`.
 
+69. **Antigravity back, on Codex's terms (2026-12-08, on request).** T3 Code's Antigravity
+    provider runs Google's `agy` CLI, which `home/core/antigravity.nix` now bootstraps on every
+    machine. The deny log showed the guest's bootstrap failing at its first step,
+    `GET /manifests/linux_amd64.json` on the updater host. Items 32–34 opened Antigravity
+    before, with the model backend in `OPEN_HOSTS`. This time it follows item 54 instead:
+    an agent's model traffic is prompts going out, so it is tunnelled, not bumped.
+    - Tunnelled (`--ignore-hosts` in the unit): `cloudcode-pa.googleapis.com` and
+      `daily-cloudcode-pa.googleapis.com` (the model backend), and `oauth2.googleapis.com`
+      (the code exchange and token refresh), so the guest's Google refresh token is never
+      visible to the host. Sign in with T3's remote sign-in (paste the code from Google's
+      completion page), since the guest has no browser.
+    - Read-only: the `…run.app` updater (the manifest that the bootstrap and `agy update`
+      read) and `www.googleapis.com` (`GET /oauth2/v2/userinfo`; multi-tenant, item 33's
+      caveat still applies). The tarball host, `storage.googleapis.com`, never closed.
+    - **Not reopened:** `antigravity.google` (the bootstrap does not use its `install.sh`),
+      `antigravity-unleash.goog` (the 1.5.26 binary no longer references it),
+      `lh3.googleusercontent.com` (avatar), and `play.googleapis.com` (telemetry, items
+      32–34). `generativelanguage.googleapis.com` is only for API-key sign-in; widen from the
+      deny log if a Google-account session turns out to need anything else.
+    - Tests +13 (`ag/*`): the manifest, tarball and userinfo GETs allowed; POSTs on them denied;
+      no headers injected; the three tunnelled hosts denied if one ever reaches the addon;
+      telemetry, the API-key host and a neighbouring `run.app` name denied. `cc/cloudcode_gone`
+      and `cc/oauth_gone` dropped, since `ag/*_bumped` assert the same thing.
+    - Deploy: `./apply.sh` on `work` (and `judy`), then `./apply.sh` on vx to run the bootstrap.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two

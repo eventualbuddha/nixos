@@ -26,7 +26,7 @@ in
   # appends PATH exports to ~/.bashrc, ~/.profile and config.fish.
   # home.sessionPath (./claude-code.nix) already puts binDir on PATH.
   #
-  # Not reachable from inside vmguard, so on the vxsuite VM this is a no-op.
+  # On the vxsuite VM this depends on vmguard (NOTES 69).
   home.activation.bootstrapAntigravity = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [ ! -e "${binDir}/agy" ] && [ ! -v DRY_RUN ]; then
       (

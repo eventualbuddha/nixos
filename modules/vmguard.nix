@@ -121,6 +121,11 @@ in
         "--ignore-hosts '^chatgpt\\.com:443$'"
         "--ignore-hosts '^auth\\.openai\\.com:443$'"
         "--ignore-hosts '^api\\.openai\\.com:443$'"
+        # And for Antigravity (NOTES 69): the two cloudcode-pa hosts are its
+        # model backend, and oauth2.googleapis.com its sign-in and token refresh.
+        "--ignore-hosts '^cloudcode-pa\\.googleapis\\.com:443$'"
+        "--ignore-hosts '^daily-cloudcode-pa\\.googleapis\\.com:443$'"
+        "--ignore-hosts '^oauth2\\.googleapis\\.com:443$'"
         "--listen-host ${listenHost}"
         "--listen-port ${toString listenPort}"
         "-s ${addon}/egress_filter.py"
