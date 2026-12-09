@@ -42,6 +42,12 @@
       principals = [ "brian@voting.works" ];
       key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINup0Nm8u0IKBab62buEN8H/D1BQXrmKEYnCZt7ouX5n";
     };
+
+    # The Mac mini. Plain ed25519 like vxdev: no YubiKey there.
+    mini = {
+      principals = [ "brian@donovans.cc" ];
+      key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKFi124xnS3QKjmHpZGAzpyzZy/QIisjejch0ltRsRUG";
+    };
   };
 
   # lib is passed in rather than captured so this stays a plain data file with

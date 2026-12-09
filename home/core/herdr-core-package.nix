@@ -8,6 +8,7 @@
 # To update, bump `version` and `hash` from
 # https://releases.herdr.dev/core/latest.json. The sha256 there is hex:
 # `nix hash convert --hash-algo sha256 --to sri <hex>` turns it into a hash.
+# There is one tarball per platform, so bump every entry in `targets`.
 #
 # A package rather than a module, so ./herdr-core.nix and
 # ../desktop/herdr-app.nix both get the same build from it.
@@ -17,12 +18,28 @@
   fetchurl,
 }:
 
+let
+  # nix system -> herdr's release target and its tarball's hash.
+  targets = {
+    x86_64-linux = {
+      target = "linux-x86_64";
+      hash = "sha256-Stz7Qj1S8kxcxKHizS/K0fYtKLt3h2rEcsKQgqPqpCQ=";
+    };
+    aarch64-darwin = {
+      target = "macos-aarch64";
+      hash = "sha256-UzjZAK2tttJzucjpcCckfbMXnM/+3hCheTNY8W4I1oM=";
+    };
+  };
+  platform =
+    targets.${stdenvNoCC.hostPlatform.system}
+      or (throw "herdr-core: no release target for ${stdenvNoCC.hostPlatform.system}");
+in
 stdenvNoCC.mkDerivation rec {
   pname = "herdr-core";
   version = "0.1.19";
   src = fetchurl {
-    url = "https://releases.herdr.dev/core/${version}/herdr-core-linux-x86_64.tar.gz";
-    hash = "sha256-Stz7Qj1S8kxcxKHizS/K0fYtKLt3h2rEcsKQgqPqpCQ=";
+    url = "https://releases.herdr.dev/core/${version}/herdr-core-${platform.target}.tar.gz";
+    inherit (platform) hash;
   };
   sourceRoot = ".";
   installPhase = ''
@@ -35,7 +52,7 @@ stdenvNoCC.mkDerivation rec {
     description = "Terminals for coding agents that keep running";
     homepage = "https://herdr.dev";
     license = lib.licenses.asl20;
-    platforms = [ "x86_64-linux" ];
+    platforms = builtins.attrNames targets;
     mainProgram = "herdr-core";
   };
 }

@@ -11,6 +11,12 @@
 
     niri.url = "github:sodiboo/niri-flake";
 
+    # For mini. Must match nixpkgs' release, so update the two together.
+    nix-darwin = {
+      url = "github:nix-darwin/nix-darwin/master";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # LazyVim starter, seeded into ~/.config/nvim by home/editor.nix. Not a
     # flake -- just a source tree to copy from, pinned so the bootstrap is
     # reproducible and needs no network at activation time.
@@ -80,6 +86,7 @@
       home-manager,
       niri,
       zen-browser,
+      nix-darwin,
       ...
     }@inputs:
     let
@@ -160,6 +167,16 @@
           name = "readynas";
           system = "x86_64-linux";
         };
+      };
+
+      # The Mac mini (nix-darwin). See hosts/mini.
+      darwinConfigurations.mini = nix-darwin.lib.darwinSystem {
+        system = "aarch64-darwin";
+        specialArgs = { inherit inputs; };
+        modules = [
+          ./hosts/mini/configuration.nix
+          home-manager.darwinModules.home-manager
+        ];
       };
 
       # Standalone home-manager, for machines that are not NixOS. `vx` is the

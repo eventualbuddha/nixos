@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 
 {
   # fj works out the instance from the repo's git remote; this is the one it
@@ -12,53 +12,58 @@
   # laptop. Deliberately excludes language toolchains: those are per-project
   # and belong in a devShell, not on the profile PATH (see home/toolchains.nix
   # for why they are host-side only).
-  home.packages = with pkgs; [
-    # `ls` and `cat` in home/core/shell.nix are aliased to these two, so they
-    # have to travel with that module rather than staying next to the GUI
-    # apps -- the aliases are broken without them.
-    eza
-    bat
+  home.packages =
+    with pkgs;
+    [
+      # `ls` and `cat` in home/core/shell.nix are aliased to these two, so they
+      # have to travel with that module rather than staying next to the GUI
+      # apps -- the aliases are broken without them.
+      eza
+      bat
 
-    yazi
-    btop
-    fastfetch
+      yazi
+      btop
+      fastfetch
 
-    # CLI quality-of-life
-    gh # GitHub CLI
-    forgejo-cli # fj: Forgejo CLI, for code.tail42107.ts.net
-    lazygit
-    difftastic
-    ripgrep # rg
-    dust # nicer `du` (you asked for "df-dust" -- the package/binary is `dust`)
-    duf # nicer `df`, pairs with dust
-    procs # nicer `ps`
-    jq # JSON processor
-    bubblewrap # process sandboxing (bwrap)
+      # CLI quality-of-life
+      gh # GitHub CLI
+      forgejo-cli # fj: Forgejo CLI, for code.tail42107.ts.net
+      lazygit
+      difftastic
+      ripgrep # rg
+      dust # nicer `du` (you asked for "df-dust" -- the package/binary is `dust`)
+      duf # nicer `df`, pairs with dust
+      procs # nicer `ps`
+      jq # JSON processor
 
-    # Offline batch dedupe for btrfs, which every machine here runs. Worth
-    # having around because reflink-aware tooling only makes *new* copies
-    # cheap: a tree that was already written out full-size (an rsync'd /home,
-    # a worktree made before the tooling existed) only gets its extents shared
-    # by a pass of this. Root-only in practice -- it needs FIDEDUPERANGE on
-    # files it does not own.
-    duperemove
+      # Previously `cargo install`ed into ~/.cargo/bin, where they shadowed the
+      # nix profile in bash and needed updating by hand.
+      hyperfine # benchmarking
+      xh # nicer `curl` for HTTP APIs
+      ripunzip # parallel unzip
+      tree-sitter
+      tuicr # code review TUI
 
-    # Previously `cargo install`ed into ~/.cargo/bin, where they shadowed the
-    # nix profile in bash and needed updating by hand.
-    hyperfine # benchmarking
-    xh # nicer `curl` for HTTP APIs
-    ripunzip # parallel unzip
-    tree-sitter
-    tuicr # code review TUI
+      # Agent tooling. claude-code, codex and copilot are deliberately absent --
+      # see ./claude-code.nix, ./codex.nix and ./copilot.nix for why they are
+      # bootstrapped rather than installed.
+      uv # python project/venv/interpreter management (pip/poetry/pyenv replacement)
+      herdr
+    ]
+    # Linux-only.
+    ++ lib.optionals stdenv.hostPlatform.isLinux [
+      bubblewrap # process sandboxing (bwrap)
 
-    # Agent tooling. claude-code, codex and copilot are deliberately absent --
-    # see ./claude-code.nix, ./codex.nix and ./copilot.nix for why they are
-    # bootstrapped rather than installed.
-    uv # python project/venv/interpreter management (pip/poetry/pyenv replacement)
-    herdr
+      # Offline batch dedupe for btrfs, which every Linux machine here runs. Worth
+      # having around because reflink-aware tooling only makes *new* copies
+      # cheap: a tree that was already written out full-size (an rsync'd /home,
+      # a worktree made before the tooling existed) only gets its extents shared
+      # by a pass of this. Root-only in practice -- it needs FIDEDUPERANGE on
+      # files it does not own.
+      duperemove
 
-    brightnessctl
-  ];
+      brightnessctl
+    ];
 
   # Shared by every host: a `herdr --remote` attach draws the sidebar from the
   # local config, and takes keybindings from it too unless run with
