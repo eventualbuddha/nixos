@@ -13,6 +13,8 @@ let
   user = "donovan";
 in
 {
+  imports = [ ./forgejo-runner.nix ];
+
   # Determinate Nix owns the daemon and /etc/nix/nix.conf.
   nix.enable = false;
 
