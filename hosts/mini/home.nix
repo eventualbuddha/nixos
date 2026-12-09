@@ -44,6 +44,10 @@ in
     };
   };
 
+  # T3's device hub needs node on the service's PATH. Not home/toolchains.nix:
+  # its gcc would shadow Xcode's clang.
+  home.packages = [ pkgs.nodejs_26 ];
+
   programs.home-manager.enable = true;
 
   programs.starship.settings = fromTOML (
