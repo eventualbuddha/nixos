@@ -47,7 +47,16 @@ runs as root from the installed system: it fetches `main` into
 `/var/lib/nixos-deploy/repo.git`, refuses unless the tip is signed by a key in
 the `sk-` subset of `home/core/signing-keys.nix` and descends from the last
 deployed commit, and then builds exactly that commit. `nixos-deploy build|test|boot`
-work too. `./apply.sh` runs `nixos-deploy`.
+work too. `./apply.sh` runs `nixos-deploy`. `nixos-deploy switch --yes` needs
+no password; everything else does. Outside a checkout, `nixos-approve
+origin/<branch>` works from a cached clone.
+
+From a phone: https://work.tail42107.ts.net:8443/ (tailnet only) lists branches
+ahead of `main` with their diffs, and approving one signs the merge with a
+passkey (Face ID via 1Password) as a `webauthn-sk-ecdsa` SSH signature. The page
+runs as the `nixos-approve` system user; a `brian` user unit pushes what it
+signed. A passkey is trusted only once the key `/register` prints is in
+`home/core/signing-keys.nix` on `main`.
 
 Enrolling a host (once): deploy the first commit that has the module with
 `./apply.sh --unverified`, check that commit by hand, then

@@ -9,6 +9,7 @@
 { config, lib, pkgs, ... }:
 
 let
+  cfg = config.services.nixos-approve-web;
   repoUrl = "https://github.com/eventualbuddha/nixos.git";
   signing = import ../home/core/signing-keys.nix;
   # Only the YubiKey-backed keys: a plain on-disk key (vxdev, mini) proves no touch.
@@ -141,13 +142,20 @@ let
         exit 0
       fi
 
-      git rev-parse --show-toplevel >/dev/null
-      case "$(git remote get-url origin)" in
+      case "$(git remote get-url origin 2>/dev/null)" in
         https://github.com/eventualbuddha/nixos|https://github.com/eventualbuddha/nixos.git) ;;
-        *) echo "origin is not ${repoUrl}." >&2; exit 1 ;;
+        *)
+          # Not in a checkout: work from a cached clone, so <rev> must be a branch on origin.
+          cache=''${XDG_CACHE_HOME:-$HOME/.cache}/nixos-approve/repo.git
+          if [[ ! -d $cache ]]; then
+            git init -q --bare "$cache"
+            git -C "$cache" remote add origin "${repoUrl}"
+          fi
+          cd "$cache"
+          ;;
       esac
 
-      git fetch -q origin main
+      git fetch -q --prune origin
       base=$(git rev-parse origin/main)
       rev=$(git rev-parse --verify "''${1:-HEAD}^{commit}")
       name=$(git describe --all --exact-match "''${1:-HEAD}" 2>/dev/null | sed 's|^heads/||' || echo "$rev")
@@ -186,7 +194,110 @@ let
       echo "main is now $(git -C "$tmp" rev-parse HEAD). Deploy with: nixos-deploy"
     '';
   };
+
+  # Pushes what the web approver signed. Runs as brian, whose GitHub credentials
+  # it uses; it can only push commits that already carry a trusted signature.
+  nixos-approve-push = pkgs.writeShellApplication {
+    name = "nixos-approve-push";
+    runtimeInputs = with pkgs; [ git openssh coreutils ];
+    text = ''
+      src=/var/lib/nixos-approve/repo.git
+      sha=$(</var/lib/nixos-approve/approved)
+      cache=''${XDG_CACHE_HOME:-$HOME/.cache}/nixos-approve/push.git
+      [[ -d $cache ]] || git init -q --bare "$cache"
+      git -C "$cache" -c safe.directory="$src" fetch -q --no-tags "$src" "+refs/approved/main:refs/approved/main"
+      [[ $(git -C "$cache" rev-parse refs/approved/main) == "$sha" ]] || { echo "approved ref is not $sha" >&2; exit 1; }
+      (${gitEnv}
+        verify_tip "$cache" "$sha") || { echo "$sha is not signed by a trusted key; not pushing." >&2; exit 1; }
+      git -C "$cache" push -q "${repoUrl}" "$sha:refs/heads/main"
+      echo "Pushed $sha to main."
+    '';
+  };
 in
 {
-  environment.systemPackages = [ nixos-deploy nixos-approve ];
+  options.services.nixos-approve-web = {
+    enable = lib.mkEnableOption "the tailnet page for approving nixos branches with a passkey";
+    rpId = lib.mkOption {
+      type = lib.types.str;
+      example = "work.tail1234.ts.net";
+      description = "This host's tailnet name; passkeys are bound to it.";
+    };
+    httpsPort = lib.mkOption { type = lib.types.port; default = 8443; };
+    port = lib.mkOption { type = lib.types.port; default = 8781; };
+    author = lib.mkOption { type = lib.types.str; default = "Brian Donovan <brian@donovans.cc>"; };
+  };
+
+  config = lib.mkMerge [
+    {
+      environment.systemPackages = [ nixos-deploy nixos-approve ];
+
+      # The signature on main is the gate, so the routine deploy needs no password.
+      # `--trust` and the other actions still do.
+      security.sudo.extraRules = [{
+        users = [ "brian" ];
+        commands = [{ command = "${nixos-deploy}/bin/nixos-deploy switch --yes"; options = [ "NOPASSWD" ]; }];
+      }];
+    }
+
+    (lib.mkIf cfg.enable {
+      users.users.nixos-approve = { isSystemUser = true; group = "nixos-approve"; };
+      users.groups.nixos-approve = { };
+
+      systemd.services.nixos-approve-web = {
+        description = "Passkey approvals for nixos branches";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        path = [ pkgs.git pkgs.openssh ];
+        environment = {
+          REPO_URL = repoUrl;
+          RP_ID = cfg.rpId;
+          ORIGIN = "https://${cfg.rpId}:${toString cfg.httpsPort}";
+          ALLOWED_SIGNERS = "${allowedSigners}";
+          SSH_KEYGEN = "${pkgs.openssh}/bin/ssh-keygen";
+          AUTHOR = cfg.author;
+          PORT = toString cfg.port;
+        };
+        serviceConfig = {
+          ExecStart = "${pkgs.python3}/bin/python3 -I ${./nixos-approve-web.py}";
+          User = "nixos-approve";
+          Group = "nixos-approve";
+          StateDirectory = "nixos-approve";
+          StateDirectoryMode = "0755";
+          UMask = "0022";
+          Restart = "on-failure";
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+        };
+      };
+
+      systemd.services.nixos-approve-serve = {
+        description = "Expose nixos-approve-web on the tailnet";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "tailscaled.service" ];
+        wants = [ "tailscaled.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${pkgs.tailscale}/bin/tailscale serve --bg --https=${toString cfg.httpsPort} http://127.0.0.1:${toString cfg.port}";
+          ExecStop = "${pkgs.tailscale}/bin/tailscale serve --https=${toString cfg.httpsPort} off";
+        };
+      };
+
+      systemd.user.paths.nixos-approve-push = {
+        wantedBy = [ "default.target" ];
+        unitConfig.ConditionUser = "brian";
+        pathConfig.PathChanged = "/var/lib/nixos-approve/approved";
+      };
+      systemd.user.services.nixos-approve-push = {
+        unitConfig.ConditionUser = "brian";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${nixos-approve-push}/bin/nixos-approve-push";
+        };
+      };
+    })
+  ];
 }

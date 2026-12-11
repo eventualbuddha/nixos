@@ -27,6 +27,12 @@ in
 
   networking.hostName = "work";
 
+  # Approve nixos branches from the phone with a passkey (modules/nixos-deploy.nix).
+  services.nixos-approve-web = {
+    enable = true;
+    rpId = "work.tail42107.ts.net";
+  };
+
   # --- Disk encryption -------------------------------------------------------
   #
   # Root is a LUKS2 container holding the btrfs volume; only the ESP is
