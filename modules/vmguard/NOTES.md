@@ -1965,6 +1965,23 @@ needs doing, and how to back everything out.
     `nixos-approve` on a host, and `nixos-deploy` refuses a tip without a YubiKey signature
     (modules/nixos-deploy.nix). Tests +27 (`prot/*`).
 
+72. **moshi removed (2026-12-11, on request).** T3 Code replaced it. `getmoshi.app`,
+    `cdn.getmoshi.app` and `i.getmoshi.app` left `READ_ONLY_HOSTS` and `api.getmoshi.app` left
+    `OPEN_HOSTS`, which is now empty; that last one closes the only inbound control channel and
+    the only unfiltered WebSocket in the policy (item 42). The `open/*` tests use a stand-in host;
+    `mo/*` now asserts all four hosts deny.
+
+73. **A second, narrower instance for the vxbuild guest (2026-12-11, on request).** vxbuild
+    (vxsuite-build-system: Ansible, Packer/Docker, agents) had been on libvirt's NAT network with
+    no gate at all. It now sits on its own isolated network `vxbuild` (bridge `virbr-build`,
+    `192.168.125.0/24`, guest at `.10`) behind `vmguard-vxbuild` (modules/vmguard-vxbuild.nix),
+    which runs this addon with `VMGUARD_PROFILE=vxbuild`: only the three GitHub handlers,
+    `WRITE_ORGS = {"votingworks"}`, no POST exceptions, no open hosts, and its own read-only list
+    `VXBUILD_READ_ONLY_HOSTS`. That list starts empty: with `VMGUARD_OBSERVE=1` any other GET/HEAD
+    passes and is logged as `OBSERVE`, so one full build shows what belongs in it; then `observe`
+    goes false in the module. Model backends are tunnelled as for vxsuite. Own MITM CA in
+    `/var/lib/vmguard-vxbuild`, same `secrets.env`. Tests: `tests/test_vxbuild.py`.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two

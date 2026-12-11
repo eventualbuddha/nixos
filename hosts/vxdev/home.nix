@@ -22,16 +22,18 @@
   lib,
   config,
   inputs,
+  # This guest's vmguard proxy, set per guest in flake.nix.
+  vmguardProxy,
   ...
 }:
 
 let
   # What T3's units need from 20-vmguard.fish, since user services don't get it.
   t3ProxyEnv = [
-    "HTTP_PROXY=http://192.168.124.1:8080"
-    "HTTPS_PROXY=http://192.168.124.1:8080"
-    "http_proxy=http://192.168.124.1:8080"
-    "https_proxy=http://192.168.124.1:8080"
+    "HTTP_PROXY=${vmguardProxy}"
+    "HTTPS_PROXY=${vmguardProxy}"
+    "http_proxy=${vmguardProxy}"
+    "https_proxy=${vmguardProxy}"
     "NO_PROXY=localhost,127.0.0.1,::1"
     "no_proxy=localhost,127.0.0.1,::1"
     "NODE_USE_ENV_PROXY=1"
@@ -41,9 +43,6 @@ in
 {
   imports = [
     ../../home/core
-    # moshi-hook is wanted here and on work, but not on judy -- so it is
-    # imported per-host rather than living in home/core or home/desktop.
-    ../../home/moshi.nix
     # vite-plus: vxdev only, because its managed node/pnpm runtimes are musl
     # builds that cannot exec on NixOS. See the header of that file.
     ../../home/vite-plus.nix
@@ -96,14 +95,6 @@ in
   };
 
   programs.home-manager.enable = true;
-
-  # User services don't read /etc/profile.d/vmguard.sh, so the proxy that is
-  # the guest's only route out has to be given to moshi-hook explicitly.
-  systemd.user.services.moshi-hook.Service.Environment = [
-    "HTTP_PROXY=http://192.168.124.1:8080"
-    "HTTPS_PROXY=http://192.168.124.1:8080"
-    "NO_PROXY=localhost,127.0.0.1,::1"
-  ];
 
   # The guest's T3 server runs as t3code.service (from `t3 service install`), so
   # it is up after a reboot whether or not the desktop app on work is; the app
@@ -277,8 +268,8 @@ in
   #                               home/core/claude-code.nix), which home-manager
   #                               writes into hm-session-vars.sh and this module
   #                               finally sources. Without it `claude` and
-  #                               `moshi-hook` are simply missing: they are the
-  #                               two tools nix bootstraps rather than packages.
+  #                               `codex` are simply missing: they are the
+  #                               tools nix bootstraps rather than packages.
   #   vmguard proxy               kept, below. /etc/profile.d is read by login
   #                               shells only, so ~/.bashrc is the only thing
   #                               covering non-login interactive ones -- without
@@ -309,7 +300,7 @@ in
       [ -f /etc/profile.d/vmguard.sh ] && . /etc/profile.d/vmguard.sh
 
       # hm-session-vars.sh carries home.sessionPath (~/.local/bin, i.e. claude
-      # and moshi-hook) and EDITOR/VISUAL, but home-manager sources it only from
+      # and codex) and EDITOR/VISUAL, but home-manager sources it only from
       # ~/.profile -- which non-login interactive shells never read. Without
       # this, `claude` is missing in exactly those shells and present in login
       # ones, which is a miserable thing to debug. The script self-guards on
@@ -368,7 +359,9 @@ in
   xdg.configFile = {
     "fish/conf.d/00-nix-profile-path.fish".source = ./fish/00-nix-profile-path.fish;
     "fish/conf.d/10-vendor-tools.fish".source = ./fish/10-vendor-tools.fish;
-    "fish/conf.d/20-vmguard.fish".source = ./fish/20-vmguard.fish;
+    "fish/conf.d/20-vmguard.fish".text =
+      builtins.replaceStrings [ "http://192.168.124.1:8080" ] [ vmguardProxy ]
+        (builtins.readFile ./fish/20-vmguard.fish);
   };
 
   # `proj` -- the function, its completions and the 30-proj-cargo.fish snippet
@@ -415,7 +408,7 @@ in
 
     # Egress from this guest goes through the vmguard proxy on the host; nothing
     # reaches the internet directly.
-    http.proxy = "http://192.168.124.1:8080";
+    http.proxy = vmguardProxy;
 
     # No SSH egress to GitHub from here -- the proxy only carries HTTPS -- so
     # rewrite the SSH form of every votingworks remote to HTTPS. Note this is
@@ -431,13 +424,19 @@ in
     credential.helper = "";
   };
 
-  # No YubiKey is passed through to this guest, so the sk- key home/core/git.nix
-  # defaults to cannot be used at all -- ssh-keygen would need the token present
-  # to produce a signature. This is a plain ed25519 key that lives only here,
-  # generated with:
-  #   ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 \
-  #     -C "brian@voting.works git signing (vxvm local)"
-  # and registered as a Signing Key at https://github.com/settings/keys.
-  programs.git.signing.key = "/home/vx/.ssh/id_ed25519.pub";
+  # No YubiKey reaches this guest, so it signs with an ECDSA key sealed to the
+  # VM's virtual TPM: usable by anything in the guest, but not copyable out of
+  # it. Generated with:
+  #   ssh-tpm-keygen -C "brian@voting.works git signing (vxsuite vTPM)" -f ~/.ssh/id_ecdsa.tpm -N ""
+  # (then renamed to ~/.ssh/id_ecdsa.{tpm,pub}) and registered as a Signing Key
+  # on GitHub. The TPM is libvirt's swtpm (hosts/common.nix); vx is in `tss`.
+  services.ssh-tpm-agent.enable = true;
+  programs.git.signing.key = "/home/vx/.ssh/id_ecdsa.pub";
+  # Points ssh-keygen at the TPM agent explicitly, since T3's user services
+  # don't get the session's SSH_AUTH_SOCK.
+  programs.git.settings.gpg.ssh.program = "${pkgs.writeShellScript "ssh-keygen-tpm" ''
+    export SSH_AUTH_SOCK="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-tpm-agent.sock"
+    exec ${pkgs.openssh}/bin/ssh-keygen "$@"
+  ''}";
 
 }

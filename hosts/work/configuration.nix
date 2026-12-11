@@ -23,9 +23,16 @@ in
     ./hardware-configuration.nix
     ../common.nix
     ../../modules/vmguard.nix
+    ../../modules/vmguard-vxbuild.nix
   ];
 
   networking.hostName = "work";
+
+  # Approve nixos branches from the phone with a passkey (modules/nixos-deploy.nix).
+  services.nixos-approve-web = {
+    enable = true;
+    rpId = "work.tail42107.ts.net";
+  };
 
   # --- Disk encryption -------------------------------------------------------
   #
@@ -96,6 +103,13 @@ in
   programs.ssh.extraConfig = ''
     Host vx
       HostName ${guestAddr}
+
+    # The vxbuild guest, on its own vmguard network (modules/vmguard-vxbuild.nix).
+    # No agent forwarding: nothing in there needs this machine's keys.
+    Host vxbuild
+      HostName 192.168.125.10
+      User vx
+      ForwardAgent no
   '';
 
   # --- Inbound SSH to the guest, for clients that can't take two hops --------
@@ -231,12 +245,6 @@ in
   # everywhere.
   home-manager.users.brian.programs.git.settings.user.email = "brian@voting.works";
 
-  # --- moshi-hook ------------------------------------------------------------
-  #
-  # Wanted on this machine and on the vxsuite guest, but not on judy, so it is
-  # imported here rather than from home/ (which is judy+work) or home/core
-  # (every machine). See home/moshi.nix for why it is bootstrapped rather than
-  # packaged.
   # `t3 up` installed T3's background service here, into ~/.t3, and the
   # desktop app will not start on a home that service owns. So the app gets
   # its own and pairs with the service like any other environment. See the
@@ -244,7 +252,6 @@ in
   home-manager.users.brian.t3code.home = "/home/brian/.t3-desktop";
 
   home-manager.users.brian.imports = [
-    ../../home/moshi.nix
     # The guest as a T3 linked environment, over a forward this side holds.
     ../../home/vx-t3.nix
     # Keeps the T3 background service above current, unless agents are running.

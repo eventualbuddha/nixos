@@ -38,6 +38,18 @@ from mitmproxy import http
 # mitmproxy 12 removed ctx.log; use the stdlib logging module instead.
 log = logging.getLogger("vmguard")
 
+# Which guest this instance gates (NOTES 73). "vxsuite" is the policy this file describes;
+# "vxbuild" keeps only GitHub, writes only to votingworks, and its own read-only list. With
+# VMGUARD_OBSERVE=1, a vxbuild instance also lets any other GET/HEAD through, logged as OBSERVE,
+# so one real build can show which hosts belong in that list.
+PROFILE = os.environ.get("VMGUARD_PROFILE", "vxsuite")
+assert PROFILE in ("vxsuite", "vxbuild"), f"unknown VMGUARD_PROFILE {PROFILE!r}"
+OBSERVE = PROFILE == "vxbuild" and os.environ.get("VMGUARD_OBSERVE") == "1"
+# The VMs that vxbuild's trusted builds run nested inside it use this listener instead. Their
+# TLS is tunnelled, never bumped, so the images carry no MITM CA: hosts are gated at CONNECT
+# (and plain-HTTP requests at GET/HEAD), and no credential is ever added. 0 = no such listener.
+INNER_PORT = int(os.environ.get("VMGUARD_INNER_PORT", "0")) if PROFILE == "vxbuild" else 0
+
 # Non-mutating HTTP methods. Used as the read/write line by every rule in the file, GitHub or
 # not, so "read" means the same thing everywhere.
 API_READ_METHODS = {"GET", "HEAD"}
@@ -66,7 +78,8 @@ def _deny(flow, reason, **extra):
 
 # ---- 2. GitHub policy ------------------------------------------------------------------
 
-WRITE_ORGS = {"votingworks", "eventualbuddha"}      # compared lower-cased
+WRITE_ORGS = ({"votingworks"} if PROFILE == "vxbuild"
+              else {"votingworks", "eventualbuddha"})  # compared lower-cased
 PAT  = os.environ["GH_PAT"]                          # host-side only
 AUTH = "Basic " + base64.b64encode(f"x-access-token:{PAT}".encode()).decode()
 
@@ -930,18 +943,6 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    # download cannot walk off these hosts even if the metadata says otherwise.
                    "gitbutler.com", "app.gitbutler.com", "releases.gitbutler.com",
 
-                   # moshi-hook INSTALL only, requested ahead of first use (NOTES 42). The whole
-                   # `curl -fsSL https://getmoshi.app/install.sh | sh` chain is four GETs across
-                   # these two hosts: install.sh -> cdn /hook/latest/version.txt -> the tarball
-                   # -> checksums.txt (which the installer verifies with sha256sum). GET-only fits
-                   # it exactly, and the tarball is the only thing that lands on disk.
-                   #
-                   # NOTE: this covers installing the binary, NOT running it. `moshi serve` talks to
-                   # api.getmoshi.app, which is in OPEN_HOSTS — deliberately, and NOT in this tier,
-                   # because a read-only entry could not have constrained it anyway. See the
-                   # comment on that entry and NOTES 42.
-                   "getmoshi.app", "cdn.getmoshi.app",
-
                    # Nix, on request (NOTES 46). nixos.org 403'd in the deny log; the rest of
                    # the chain was walked ahead of its own 403s rather than one at a time. The
                    # whole flow — installing with
@@ -1051,12 +1052,6 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    # endpoint are tunnelled by the unit, like Codex's.
                    "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
                    "www.googleapis.com",
-                   #
-                   # moshi's image/link CDN (`GET /NZr521Lx`, a short-code path). The narrow
-                   # counterpart to api.getmoshi.app in OPEN_HOSTS: this one is content served
-                   # to the guest, so the read-only tier really does constrain it, unlike the
-                   # WebSocket host that had to go in OPEN_HOSTS (NOTES 42).
-                   "i.getmoshi.app",
                    #
                    # Two more doc sites, one 403'd GET each, exactly the item-31 shape: what the
                    # agent read while working, not what a tool depends on. `support.circleci.com`
@@ -1189,27 +1184,9 @@ READ_ONLY_POST_PATHS = {
 #
 # `100.54.242.68` lived here from 2026-08-04 (NOTES 28) until 2026-08-11, when it was removed on
 # request — no longer needed. It is denied again like any unlisted host.
-OPEN_HOSTS = {
-              # moshi-hook's daemon backend (NOTES 42), opened on request. This one is here for a
-              # reason worth reading before adding anything like it: `moshi serve` reaches it as
-              # `GET wss://…/api/v1/hosts/<hostId>/connect` — a WebSocket. The upgrade is a GET, so
-              # READ_ONLY_HOSTS would have admitted it and it would have *looked* like the
-              # narrowest tier in this file, but this addon implements only `request()`: once
-              # mitmproxy passes the 101, frames flow in BOTH directions, unfiltered and unlogged.
-              # A method-based rule cannot gate a WebSocket, so listing it here is not a widening
-              # over the read-only tier — it is the same access, honestly labelled.
-              #
-              # Two things this host does that no other entry in this file does. (a) The outbound
-              # frames are agent events: cwd, project name, tool name, model, and the command text
-              # itself. (b) The INBOUND direction carries `approval.decision` frames that unblock
-              # the guest's agent — the only inbound control channel in this policy; everything
-              # else here is data-in or gated data-out. Bounded by the daemon only forwarding hook
-              # events and only honouring decisions for action ids it raised itself, which is the
-              # daemon's own logic and not something this gate enforces.
-              #
-              # Logged as open_host: true, so the handshake lands in the WRITE audit trail — but only the
-              # handshake. Frame traffic after the upgrade is invisible here by construction.
-              "api.getmoshi.app"}
+# moshi-hook's api.getmoshi.app lived here (NOTES 42) until 2026-12-11, removed with moshi
+# (NOTES 72). Its WebSocket is why this tier exists; read NOTES 42 before adding to it.
+OPEN_HOSTS = set()
 
 # moon/proto reach launch.moonrepo.app with POSTs, so they can't ride READ_ONLY_HOSTS (GET/HEAD
 # only). Scope to the exact host + exact paths, inject no creds, deny everything else there.
@@ -1590,6 +1567,18 @@ HOST_HANDLERS = {
     **{h: _handle_copilot for h in COPILOT_HOSTS},
 }
 
+# vxbuild's read-only hosts, from its observe run (NOTES 73). Empty until then.
+VXBUILD_READ_ONLY_HOSTS = set()
+# Hosts the nested build VMs may reach through INNER_PORT, from the same run.
+VXBUILD_INNER_HOSTS = set()
+
+if PROFILE == "vxbuild":
+    HOST_HANDLERS = {h: HOST_HANDLERS[h] for h in ("codeload.github.com", "api.github.com", "github.com")}
+    READ_ONLY_HOSTS = VXBUILD_READ_ONLY_HOSTS
+    READ_ONLY_HOST_PATTERNS = ()
+    READ_ONLY_POST_PATHS = {}
+    OPEN_HOSTS = set()
+
 # A host in two tiers would silently get whichever the dispatch checks first, quietly
 # downgrading (or upgrading) its policy — and with OPEN_HOSTS in the mix that could mean a
 # host being far more open than the list it appears in suggests. Catch it at import instead.
@@ -1605,9 +1594,33 @@ for _a, _b, _names in ((HOST_HANDLERS.keys(), READ_ONLY_HOSTS, "HOST_HANDLERS/RE
 _orphans = set(READ_ONLY_POST_PATHS) - READ_ONLY_HOSTS
 assert not _orphans, f"READ_ONLY_POST_PATHS host not in READ_ONLY_HOSTS: {sorted(_orphans)}"
 
+def _is_inner(client):
+    return INNER_PORT and client.sockname and client.sockname[1] == INNER_PORT
+
 class EgressFilter:
+    def http_connect(self, flow: http.HTTPFlow) -> None:
+        if not (INNER_PORT and _is_inner(flow.client_conn)):
+            return
+        if OBSERVE:
+            return _log("INNER_OBSERVE", flow)
+        if flow.request.pretty_host in VXBUILD_INNER_HOSTS:
+            return _log("INNER", flow)
+        return _deny(flow, "inner: host not on allowlist")
+
+    def tls_clienthello(self, data) -> None:
+        if INNER_PORT and _is_inner(data.context.client):
+            data.ignore_connection = True
+
     def request(self, flow: http.HTTPFlow) -> None:
         host = flow.request.pretty_host
+        if INNER_PORT and _is_inner(flow.client_conn):
+            if flow.request.method not in API_READ_METHODS:
+                return _deny(flow, "inner: non-read method denied")
+            if OBSERVE:
+                return _log("INNER_OBSERVE", flow)
+            if host in VXBUILD_INNER_HOSTS:
+                return _log("INNER", flow)
+            return _deny(flow, "inner: host not on allowlist")
         handler = HOST_HANDLERS.get(host)
         if handler is not None:
             return handler(flow)
@@ -1615,6 +1628,8 @@ class EgressFilter:
             return _handle_open(flow)
         if _is_read_only_host(host):
             return _handle_read_only(flow)
+        if OBSERVE and flow.request.method in API_READ_METHODS:
+            return _log("OBSERVE", flow)
         return _deny(flow, "host not on allowlist")
 
 addons = [EgressFilter()]

@@ -178,7 +178,20 @@
       #   nix run home-manager/master -- switch --flake ~/nixos#vx@vxdev
       homeConfigurations."vx@vxdev" = home-manager.lib.homeManagerConfiguration {
         pkgs = pkgsFor "x86_64-linux";
-        extraSpecialArgs = { inherit inputs; };
+        extraSpecialArgs = {
+          inherit inputs;
+          vmguardProxy = "http://192.168.124.1:8080";
+        };
+        modules = [ ./hosts/vxdev/home.nix ];
+      };
+      # The vxbuild guest: the same home as vxdev, behind its own proxy
+      # (modules/vmguard-vxbuild.nix).
+      homeConfigurations."vx@vxbuild" = home-manager.lib.homeManagerConfiguration {
+        pkgs = pkgsFor "x86_64-linux";
+        extraSpecialArgs = {
+          inherit inputs;
+          vmguardProxy = "http://192.168.125.1:8080";
+        };
         modules = [ ./hosts/vxdev/home.nix ];
       };
     };

@@ -1,7 +1,7 @@
 # The vxsuite guest's T3 Code server, reachable from the T3 iOS app.
 #
 # Wanted on work only (the host the guest runs on), so it is imported from
-# hosts/work/configuration.nix, like ./moshi.nix. judy's `vx` alias is a relay
+# hosts/work/configuration.nix. judy's `vx` alias is a relay
 # hop through work and its own guest is `vx.judy`; neither fits this file.
 #
 # The iOS app adds an environment only by address + pairing code (`t3 pair`);
