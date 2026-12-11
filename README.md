@@ -56,7 +56,8 @@ ahead of `main` with their diffs, and approving one signs the merge with a
 passkey (Face ID via 1Password) as a `webauthn-sk-ecdsa` SSH signature. The page
 runs as the `nixos-approve` system user; a `brian` user unit pushes what it
 signed. A passkey is trusted only once the key `/register` prints is in
-`home/core/signing-keys.nix` on `main`.
+`home/core/signing-keys.nix` on `main`. `/register` exists only while
+`services.nixos-approve-web.registration` is set, and never replaces a record.
 
 Enrolling a host (once): deploy the first commit that has the module with
 `./apply.sh --unverified`, check that commit by hand, then
