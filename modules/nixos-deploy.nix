@@ -213,6 +213,61 @@ let
       echo "Pushed $sha to main."
     '';
   };
+
+  # Pushes a guest's standalone home-manager config, built from the signed tip of
+  # main, so the guest needs neither this repo nor egress to fetch it.
+  vm-deploy = pkgs.writeShellApplication {
+    name = "vm-deploy";
+    runtimeInputs = with pkgs; [ git openssh coreutils nix ];
+    text = ''
+      usage() {
+        cat <<EOF
+      Usage: vm-deploy <guest> [--rev <commit>] [--unverified <flake>]
+
+      Builds homeConfigurations."vx@<guest>" from main of ${repoUrl}, after
+      checking its tip is signed by a trusted key, copies it to the ssh host
+      <guest>, and activates it there. --rev deploys an older signed main
+      commit. --unverified <flake> deploys any local flake instead, unchecked.
+      Guests: vxdev (ssh vx), vxbuild (ssh vxbuild).
+      EOF
+      }
+      guest=''${1:-}; shift || true
+      case "$guest" in
+        vxdev) target=vx ;;
+        vxbuild) target=vxbuild ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+      esac
+      rev="" flake=""
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --rev) rev=''${2:?}; shift ;;
+          --unverified) flake=''${2:?}; shift ;;
+          *) usage >&2; exit 2 ;;
+        esac
+        shift
+      done
+
+      if [[ -z $flake ]]; then
+        cache=''${XDG_CACHE_HOME:-$HOME/.cache}/nixos-approve/deploy.git
+        [[ -d $cache ]] || git init -q --bare "$cache"
+        git -C "$cache" fetch -q --no-tags "${repoUrl}" "+refs/heads/main:refs/remotes/origin/main"
+        tip=$(git -C "$cache" rev-parse refs/remotes/origin/main)
+        rev=$(git -C "$cache" rev-parse --verify "''${rev:-$tip}^{commit}")
+        git -C "$cache" merge-base --is-ancestor "$rev" "$tip" || { echo "$rev is not on main." >&2; exit 1; }
+        (${gitEnv}
+          verify_tip "$cache" "$rev") || { echo "REFUSING: $rev is not signed by a trusted key." >&2; exit 1; }
+        flake="git+file://$cache?ref=refs/remotes/origin/main&rev=$rev"
+      fi
+
+      out=$(nix build --no-link --print-out-paths "$flake#homeConfigurations.\"vx@$guest\".activationPackage")
+      echo "Copying $out to $target..."
+      nix copy --to "ssh-ng://$target?remote-program=/nix/var/nix/profiles/default/bin/nix-daemon" "$out"
+      # shellcheck disable=SC2029 # $out is meant to expand here
+      ssh "$target" "$out/activate"
+      echo "$(date -Is) $guest ''${rev:-unverified} $out" >>"''${XDG_STATE_HOME:-$HOME/.local/state}/vm-deploy.log"
+    '';
+  };
 in
 {
   options.services.nixos-approve-web = {
@@ -229,7 +284,7 @@ in
 
   config = lib.mkMerge [
     {
-      environment.systemPackages = [ nixos-deploy nixos-approve ];
+      environment.systemPackages = [ nixos-deploy nixos-approve vm-deploy ];
 
       # The signature on main is the gate, so the routine deploy needs no password.
       # `--trust` and the other actions still do.

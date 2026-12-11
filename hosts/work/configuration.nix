@@ -103,6 +103,13 @@ in
   programs.ssh.extraConfig = ''
     Host vx
       HostName ${guestAddr}
+
+    # The vxbuild guest, on its own vmguard network (modules/vmguard-vxbuild.nix).
+    # No agent forwarding: nothing in there needs this machine's keys.
+    Host vxbuild
+      HostName 192.168.125.10
+      User vx
+      ForwardAgent no
   '';
 
   # --- Inbound SSH to the guest, for clients that can't take two hops --------

@@ -22,16 +22,18 @@
   lib,
   config,
   inputs,
+  # This guest's vmguard proxy, set per guest in flake.nix.
+  vmguardProxy,
   ...
 }:
 
 let
   # What T3's units need from 20-vmguard.fish, since user services don't get it.
   t3ProxyEnv = [
-    "HTTP_PROXY=http://192.168.124.1:8080"
-    "HTTPS_PROXY=http://192.168.124.1:8080"
-    "http_proxy=http://192.168.124.1:8080"
-    "https_proxy=http://192.168.124.1:8080"
+    "HTTP_PROXY=${vmguardProxy}"
+    "HTTPS_PROXY=${vmguardProxy}"
+    "http_proxy=${vmguardProxy}"
+    "https_proxy=${vmguardProxy}"
     "NO_PROXY=localhost,127.0.0.1,::1"
     "no_proxy=localhost,127.0.0.1,::1"
     "NODE_USE_ENV_PROXY=1"
@@ -357,7 +359,9 @@ in
   xdg.configFile = {
     "fish/conf.d/00-nix-profile-path.fish".source = ./fish/00-nix-profile-path.fish;
     "fish/conf.d/10-vendor-tools.fish".source = ./fish/10-vendor-tools.fish;
-    "fish/conf.d/20-vmguard.fish".source = ./fish/20-vmguard.fish;
+    "fish/conf.d/20-vmguard.fish".text =
+      builtins.replaceStrings [ "http://192.168.124.1:8080" ] [ vmguardProxy ]
+        (builtins.readFile ./fish/20-vmguard.fish);
   };
 
   # `proj` -- the function, its completions and the 30-proj-cargo.fish snippet
@@ -404,7 +408,7 @@ in
 
     # Egress from this guest goes through the vmguard proxy on the host; nothing
     # reaches the internet directly.
-    http.proxy = "http://192.168.124.1:8080";
+    http.proxy = vmguardProxy;
 
     # No SSH egress to GitHub from here -- the proxy only carries HTTPS -- so
     # rewrite the SSH form of every votingworks remote to HTTPS. Note this is
