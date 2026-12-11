@@ -111,49 +111,10 @@ in
   # the profile. `x` excludes the path (and its contents) from cleaning.
   systemd.tmpfiles.rules = [ "x /tmp/org.chromium.Chromium.*" ];
 
-  # virt-manager (libvirt/QEMU-KVM), for local VMs. OVMF (UEFI guest firmware)
-  # ships by default now, no separate opt-in needed.
-  virtualisation.libvirtd.enable = true;
-  # Virtual TPMs for the guests, so a guest key can be used but not copied out.
-  virtualisation.libvirtd.qemu.swtpm.enable = true;
-  programs.virt-manager.enable = true;
-
-  # No libvirt SSH proxy (`ssh qemu/<domain>` over vsock). Nothing here uses
-  # it, since the guests are reached by address (`Host vx`, `Host debian13`),
-  # and the `Include` it adds to /etc/ssh/ssh_config breaks ssh inside
-  # appimage-run's sandbox (see programs.appimage below). The sandbox runs in a
-  # user namespace where root-owned files appear to be owned by nobody, and ssh
-  # refuses an included config file with that owner: "Bad owner or permissions
-  # on .../30-libvirt-ssh-proxy.conf", and then it exits.
-  #
-  # systemd's equivalent (`ssh vsock/<cid>`, `ssh machine/<name>`) adds an
-  # Include of its own and breaks ssh the same way. It is unused here too.
-  virtualisation.libvirtd.sshProxy = false;
+  # systemd's ssh proxy (`ssh vsock/<cid>`, `ssh machine/<name>`) adds an
+  # Include to /etc/ssh/ssh_config that breaks ssh inside appimage-run's sandbox
+  # (see programs.appimage below).
   programs.ssh.systemd-ssh-proxy.enable = false;
-
-  # virtiofsd, for `<filesystem><driver type='virtiofs'/>` shares -- the vxsuite
-  # VM mounts ~/code/vxsuite and ~/code/election-definitions that way. libvirt
-  # looks for the vhost-user backend's JSON descriptor in a fixed set of
-  # directories rather than on $PATH, so merely installing the package isn't
-  # enough; `vhostUserPackages` is what puts the descriptor somewhere libvirt
-  # actually searches. Without this, starting such a domain fails with
-  # "Unable to find a satisfying virtiofsd".
-  virtualisation.libvirtd.qemu.vhostUserPackages = [ pkgs.virtiofsd ];
-
-  # USB passthrough from virt-manager's console ("Redirect USB device").
-  # spice-gtk shells out to `spice-client-glib-usb-acl-helper` to chown the
-  # device node, and that helper has to be privileged -- upstream ships it
-  # setuid, which the store cannot do. Without this, redirection fails with the
-  # helper simply not being found: nothing installs it onto PATH otherwise, so
-  # the error names a missing binary rather than a missing privilege.
-  #
-  # This option is the whole fix -- it puts a `cap_fowner+ep` wrapper in
-  # /run/wrappers/bin and installs spice-gtk for its polkit actions. Capability
-  # rather than full setuid, but the grant is still real: as upstream's
-  # description says, it lets unprivileged users hand *any* USB device on the
-  # machine to a VM. Acceptable on single-user desktops; it is the reason this
-  # is opt-in rather than on by default.
-  virtualisation.spiceUSBRedirection.enable = true;
 
   # Shared container config (/etc/containers/{policy.json,registries.conf,...}).
   # podman is a home-manager package from home/toolchains.nix, which installs
@@ -257,7 +218,6 @@ in
     extraGroups = [
       "networkmanager"
       "wheel"
-      "libvirtd"
     ];
     shell = pkgs.fish;
     packages = with pkgs; [
@@ -273,7 +233,7 @@ in
 
   programs.ssh = {
     extraConfig = ''
-      # The vxsuite VM, a libvirt guest on work.
+      # The vxdev VM, a libvirt guest on work.
       #
       # `HostName` is deliberately NOT set here. `vmguard` is an isolated
       # network -- no `<forward>` in its XML -- so the guest's address is
@@ -288,9 +248,8 @@ in
       # A default would be silently honoured or silently ignored depending on
       # evaluation order. What stays here is only what is the same everywhere.
       #
-      # The alias is still `vx` on every machine rather than one name for local
-      # and another for remote: one name, one host, reached the way each
-      # machine can reach it.
+      # The alias is `vxdev` on every machine (`vx` is its older name), reached
+      # the way each machine can reach it.
       #
       # ControlMaster/ControlPath: home/desktop/tunnels.nix's per-connection `ssh -W`
       # forwards would otherwise renegotiate a full handshake every time a
@@ -300,7 +259,7 @@ in
       # `no` rather than `auto`, though: `tunnel-frontend-master.service` is the
       # only thing that creates the master, connecting with
       # `-o ControlMaster=yes` and parking it on this ControlPath. Everything
-      # else -- the forwards and interactive `ssh vx` alike -- is purely a
+      # else -- the forwards and interactive `ssh vxdev` alike -- is purely a
       # client, using that connection when it's there and making an ordinary one
       # when it isn't (ssh falls back on its own if the ControlPath won't open).
       #
@@ -310,28 +269,21 @@ in
       # interactive use: interrupting an attempt that never authenticated --
       # Ctrl-C at an unexpected password prompt, a killed `ssh` -- could leave a
       # backgrounded master parked here that answered on the socket but could
-      # never open a session, so every later `ssh vx` blocked on it instead of
+      # never open a session, so every later `ssh vxdev` blocked on it instead of
       # failing. Nothing but the unit creates a master now, so neither happens.
-      # `ssh -O check vx` still says whether one is up, and
+      # `ssh -O check vxdev` still says whether one is up, and
       # `systemctl --user restart tunnel-frontend-master` replaces it.
       #
       # No ControlPersist: that governs how long an auto-started master lingers
       # after its last client, and this master isn't auto-started -- it lives
       # exactly as long as the unit does.
-      # `vx.*` is here so a machine running a second guest can name it without
-      # restating any of the above. judy is the one that does -- it has a
-      # vxsuite VM of its own behind its own egress proxy, reached as `vx.judy`
-      # -- and the bare `vx` still means work's guest everywhere, including
-      # there. The multiplexing settings are inert for the qualified names:
-      # `ControlMaster no` makes every alias a pure client, and only
-      # tunnel-frontend-master.service ever creates a master, for `vx` alone.
-      Host vx vx.*
+      Host vxdev vx
         User vx
         ForwardAgent yes
         ControlMaster no
         ControlPath ~/.ssh/cm-%r@%h:%p
 
-      # work itself, over Tailscale. `vx` no longer jumps through this -- it
+      # work itself, over Tailscale. `vxdev` no longer jumps through this -- it
       # goes to work's relay on port 2222 instead -- but this is still how to
       # reach work's own shell from judy or a phone.
       Host vx-host.ts
@@ -357,7 +309,7 @@ in
       #
       # Named hosts only, never a catch-all: ssh_config is first-value-wins, so
       # a `Host *` `ControlMaster auto` here would beat the `ControlMaster no`
-      # that the `vx` block above depends on whenever it came first, and hand
+      # that the `vxdev` block above depends on whenever it came first, and hand
       # every browser connection to localhost:3000 its own master and its own
       # authentication.
       Host mini backup planb home
@@ -376,8 +328,7 @@ in
       #
       # IdentitiesOnly so ssh never falls through to ~/.ssh/id_ed25519_sk (or an
       # sk key sitting in the agent) and asks for a tap after all. IdentityFile
-      # is cumulative rather than first-value-wins, so `vx.judy` still adds its
-      # own key on top of this one, and `-i` still works.
+      # is cumulative rather than first-value-wins, so `-i` still works.
       #
       # Git signing is separate and unchanged: it still uses the YubiKey via
       # ~/.ssh/id_ed25519_sign_sk (home/core/git.nix).
@@ -432,7 +383,7 @@ in
   # /.host-etc, where the sandbox already mounts the real /etc read-only, the
   # same way nixpkgs links in the rest. ssh_config's own symlinks into
   # /etc/static resolve because /etc/static is on that list. It also depends
-  # on virtualisation.libvirtd.sshProxy being off; see above.
+  # on virtualisation.libvirtd.sshProxy being off (hosts/work).
   programs.appimage = {
     enable = true;
     binfmt = true;

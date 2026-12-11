@@ -1,7 +1,6 @@
-# VMGuard -- the egress gate for a vxsuite VM.
+# VMGuard -- the egress gate for the vxdev VM.
 #
-# Opt-in per host: imported by every machine that runs a vxsuite guest (work,
-# judy), not from hosts/common.nix. A host importing this is asserting it has
+# Imported by hosts/work, which runs the guest, not from hosts/common.nix. A host importing this is asserting it has
 # the `vmguard` libvirt network defined and a guest sitting on it; without that
 # the unit's preStart times out and the service fails, by design.
 #

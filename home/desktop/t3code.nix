@@ -18,7 +18,7 @@
 # the path below be exec'd directly (by the launcher, by the updater's
 # relaunch, and by the t3code:// URL-handler entry the app writes for itself),
 # and its appimage-run is the one that can see /etc/ssh, so SSH environments
-# can use aliases like `vx`.
+# can use aliases like `vxdev`.
 {
   pkgs,
   lib,

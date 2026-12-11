@@ -228,12 +228,12 @@ let
       checking its tip is signed by a trusted key, copies it to the ssh host
       <guest>, and activates it there. --rev deploys an older signed main
       commit. --unverified <flake> deploys any local flake instead, unchecked.
-      Guests: vxdev (ssh vx), vxbuild (ssh vxbuild).
+      Guests: vxdev, vxbuild (ssh hosts of the same name).
       EOF
       }
       guest=''${1:-}; shift || true
       case "$guest" in
-        vxdev) target=vx ;;
+        vxdev) target=vxdev ;;
         vxbuild) target=vxbuild ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;

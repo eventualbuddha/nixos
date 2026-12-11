@@ -59,7 +59,7 @@ in
   # Where `claude install` puts it. On NixOS there is otherwise no ~/.local/bin
   # on PATH at all -- home-manager's packages live in
   # /etc/profiles/per-user/$USER/bin -- so without this the bootstrap would
-  # install something nothing could find. (The vxsuite VM already has it via a
+  # install something nothing could find. (The vxdev VM already has it via a
   # hand-written ~/.config/fish/conf.d/local-bin.fish; this makes it declarative
   # and machine-independent.)
   home.sessionPath = [ "${config.home.homeDirectory}/.local/bin" ];

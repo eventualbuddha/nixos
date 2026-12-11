@@ -1,8 +1,7 @@
-# The vxsuite guest's T3 Code server, reachable from the T3 iOS app.
+# The vxdev guest's T3 Code server, reachable from the T3 iOS app.
 #
 # Wanted on work only (the host the guest runs on), so it is imported from
-# hosts/work/configuration.nix. judy's `vx` alias is a relay
-# hop through work and its own guest is `vx.judy`; neither fits this file.
+# hosts/work/configuration.nix.
 #
 # The iOS app adds an environment only by address + pairing code (`t3 pair`);
 # it does no SSH. The constraint is the one ./desktop/vx-files.nix states: the
@@ -60,7 +59,7 @@ in
 {
   systemd.user.services.vx-t3-forward = {
     Unit = {
-      Description = "Forward the vxsuite guest's T3 server to 127.0.0.1:${toString localPort}";
+      Description = "Forward the vxdev guest's T3 server to 127.0.0.1:${toString localPort}";
       # Restart=always below, but don't let a guest that is off for the day
       # trip the default start limit and leave the unit failed for good.
       StartLimitIntervalSec = 0;
@@ -72,12 +71,12 @@ in
       # ServerAlive*:         a vanished guest is noticed in ~90s.
       # ControlMaster/Path:   its own connection, so it neither depends on nor
       #                       holds open someone's interactive multiplexed one.
-      # ForwardAgent=no:      the `Host vx` block forwards the agent; a
+      # ForwardAgent=no:      the `Host vxdev` block forwards the agent; a
       #                       standing background connection should not.
       #
       # /run/current-system's ssh rather than pkgs.openssh, for the same reason
       # as tailscale above: it reads /etc/ssh/ssh_config, which is where the
-      # `Host vx` alias lives.
+      # `Host vxdev` alias lives.
       ExecStart = toString [
         "/run/current-system/sw/bin/ssh -N"
         "-o BatchMode=yes"
@@ -86,7 +85,7 @@ in
         "-o ControlMaster=no -o ControlPath=none"
         "-o ForwardAgent=no"
         "-L 127.0.0.1:${toString localPort}:127.0.0.1:3773"
-        "vx"
+        "vxdev"
       ];
       Restart = "always";
       RestartSec = 15;
@@ -100,7 +99,7 @@ in
   # --https=${toString localPort} off` is the manual undo.
   systemd.user.services.vx-t3-serve = {
     Unit = {
-      Description = "Publish the vxsuite guest's T3 server on the tailnet (Tailscale Serve, :${toString localPort})";
+      Description = "Publish the vxdev guest's T3 server on the tailnet (Tailscale Serve, :${toString localPort})";
       Wants = [ "vx-t3-forward.service" ];
       After = [ "vx-t3-forward.service" ];
     };

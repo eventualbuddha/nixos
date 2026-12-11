@@ -16,7 +16,7 @@ hosts/
   common.nix              # shared system config across every machine
   <hostname>/             # host-specific: hostname, hardware quirks, overrides
 modules/                  # opt-in system modules, imported by the hosts that want them
-  vmguard.nix             # the vxsuite VM's egress proxy (work + judy)
+  vmguard.nix             # the vxdev VM's egress proxy (work)
 home/                     # home-manager for "brian"
   core/                   # portable: shell, editor, git, CLI tooling
   desktop/                # niri, noctalia, ghostty, GUI apps, theming
@@ -40,7 +40,7 @@ nixos-approve [<branch>]   # review, then a signed merge into main (YubiKey touc
 nixos-deploy               # sudo; verify main, then nixos-rebuild switch
 ```
 
-Agents commit on branches, unsigned, and never push `main`; the vxsuite VM
+Agents commit on branches, unsigned, and never push `main`; the vxdev VM
 cannot (vmguard, NOTES 71). `nixos-approve` shows what the branch adds, makes a
 merge commit signed with the host's `sk-` key, and pushes it. `nixos-deploy`
 runs as root from the installed system: it fetches `main` into
@@ -169,9 +169,9 @@ Guest side, set up by hand like vxdev's: the CA in
 `/usr/local/share/ca-certificates/vmguard-vxbuild.crt`, `/etc/profile.d/vmguard.sh`,
 the apt proxy, and the nix-daemon proxy drop-in, all naming `192.168.125.1:8080`.
 
-## VMGuard: a vxsuite VM's egress proxy (work, judy)
+## VMGuard: the vxdev VM's egress proxy (work)
 
-A vxsuite guest sits on an isolated libvirt network (`vmguard`) with no route
+The vxdev guest sits on an isolated libvirt network (`vmguard`) with no route
 off its own subnet. `modules/vmguard.nix` runs the mitmproxy-based egress
 gate that is its *only* way out: reads flow, writes are pinned to specific orgs,
 a host-side GitHub PAT is injected so the guest never holds a credential, and
@@ -179,11 +179,8 @@ anything unrecognized is denied and logged. `modules/vmguard/` holds the
 policy addon, its offline tests, and `NOTES.md` -- the rationale for every rule
 in it, which is what to read before widening anything.
 
-Both `work` and `judy` run a guest and import the module; it is opt-in per host,
-not in `hosts/common.nix`. Each host is otherwise independent: its own libvirt
-network, its own guest, its own PAT and its own CA. What they share is the
-address, `192.168.124.1:8080` on `virbr-guard`, identical on both so a guest
-image's baked-in proxy config works whichever machine boots it.
+Only `work` imports the module, not `hosts/common.nix`. The guest's proxy is
+`192.168.124.1:8080` on `virbr-guard`.
 
 The service is declarative. Three things are not -- a git repo is the wrong
 place for the first two, and NixOS has no declarative option for the third --
@@ -235,10 +232,8 @@ cd ../.. && ./apply.sh                       # sudo nixos-rebuild switch --flake
 systemctl show vmguard-github -p ExecStart --value | grep -o 'egress_filter[^ ]*'
 ```
 
-The policy is one file shared by both hosts, so a change is only live on the one
-you switched -- apply on `work` and `judy` both, or they drift. The store path is
-content-addressed and the module is identical on each, so the *same* hash is
-what should come back from either.
+The policy is one file shared by the `vmguard` (vxdev) and `vmguard-vxbuild`
+instances, so one switch on work updates both.
 
 The tests are offline (they stub mitmproxy and mock the org resolver) and need a
 dummy `GH_PAT` only because the addon reads it at import. The last line confirms
@@ -251,10 +246,7 @@ built from.
 
 ### Operating it
 
-Everything below is per-host: run it on the machine whose guest you are asking
-about. The ssh alias differs too -- `vx` is work's guest from anywhere, and
-judy's own is `vx.judy`, which only judy can reach (see the aliases in
-`hosts/judy/configuration.nix`).
+Run these on work; `ssh vxdev` reaches the guest from any machine.
 
 The host has no system `python3` and no `just`; commands needing python go
 through `nix-shell -p python3`.
@@ -304,7 +296,7 @@ cd modules/vmguard && nix-shell -p python3 --run './gql-denies.py'
 **The guest's Claude credential expiry** (runs in the guest, over ssh):
 
 ```
-ssh vx python3 < modules/vmguard/check-creds.py        # or: ssh vx.judy, on judy
+ssh vxdev python3 < modules/vmguard/check-creds.py
 ```
 
 **Rotating a credential.** `secrets.env` is deliberately outside the repo and
@@ -336,7 +328,7 @@ recipes are the commands above. Its one-time install steps (`net-up`, `install`,
 guest-side steps (`guest-setup`, `move-nic`) were done once and live in the VM's
 disk image. `NOTES.md` keeps the full Fedora-era record.
 
-## Moving files in and out of the vxsuite VM
+## Moving files in and out of the vxdev VM
 
 The guest is assumed compromised, so the rule for file transfer is about who
 initiates: anything *the host* starts over the SSH connection it already holds
@@ -365,8 +357,7 @@ also just download into `~/vx-inbox`. If a download *source* recurs, add a
 GET-only allow to `modules/vmguard/egress_filter.py` with a NOTES.md entry
 rather than reaching for the inbox every time.
 
-Adding the inbox share to a guest that lacks it (done on work 2026-10-01; judy's
-guest is the same image, so it needs only the host half):
+Adding the inbox share to a guest that lacks it (done for vxdev 2026-10-01):
 
 ```
 # host: attach the share. --live works (libvirt 12 / QEMU 11 hotplug virtiofs),
@@ -380,7 +371,7 @@ cat > /tmp/inbox.xml <<'XML'
   <readonly/>
 </filesystem>
 XML
-virsh attach-device vxsuite /tmp/inbox.xml --live --config
+virsh attach-device vxdev /tmp/inbox.xml --live --config
 
 # guest: same options as the other three shares; nofail so a host without the
 # share still boots the image.
