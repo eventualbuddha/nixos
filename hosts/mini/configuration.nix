@@ -72,6 +72,11 @@ in
 
     # UTM is installed by hand (4.7.4); the cask would replace it under the
     # running VMs, so adopt it only with the VMs stopped.
+    #
+    # BlueBubbles (iMessage server for judy's client) is installed by hand from
+    # its GitHub release and updates itself; Homebrew disabled its cask. Its
+    # "Dynamic DNS" address is http://mini.tail42107.ts.net:1234, so clients
+    # reach it only over the tailnet.
     casks = [
       "1password"
       "ghostty"

@@ -250,7 +250,11 @@ in
   # Discord's official (Electron) client, judy only. Runs natively on Wayland
   # through the NIXOS_OZONE_WL / ELECTRON_OZONE_PLATFORM_HINT session variables
   # home/desktop/niri.nix sets.
-  home-manager.users.brian.home.packages = [ pkgs.discord ];
+  # BlueBubbles: iMessage client for the server on mini (../mini).
+  home-manager.users.brian.home.packages = [
+    pkgs.discord
+    pkgs.bluebubbles
+  ];
 
   # --- Prompt ----------------------------------------------------------------
   #
