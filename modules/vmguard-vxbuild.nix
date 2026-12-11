@@ -13,7 +13,7 @@ let
   listenPort = 8080;
   # For the VMs its trusted builds nest inside it: TLS tunnelled, never bumped.
   innerPort = 8081;
-  observe = true;
+  observe = false;
   addon = pkgs.writeTextDir "egress_filter.py" (builtins.readFile ./vmguard/egress_filter.py);
 in
 {
