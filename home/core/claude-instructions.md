@@ -34,3 +34,7 @@ These are machine-wide preferences and apply in every repo.
 - When a long job "finishes", confirm how it ended before moving on: exit status, the end of the log (e.g. Ansible's PLAY RECAP), and whether the host was rebooted (`uptime`).
 - Copy background task IDs exactly from the tool result; never type one from memory.
 - To wait, start a `run_in_background` command or use Monitor with an until loop. Don't chain `sleep` with other commands in the foreground.
+
+## T3 Code browser
+
+- When opening an app in T3 Code's browser, resize your tab to the app's real screen size right away (`preview_resize` freeform), e.g. 1920×1200 for VotingWorks machines (VxCentralScan, VxAdmin), not the default 1280×800 fill.

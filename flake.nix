@@ -175,7 +175,7 @@
       # what VotingWorks ships on and parts of the repo assume it. It gets
       # home/core (the portable half) and none of home/desktop.
       #
-      #   nix run home-manager/master -- switch --flake ~/nixos#vx@vxdev
+      #   vm-deploy vxdev      # on work, from the signed tip of main
       homeConfigurations."vx@vxdev" = home-manager.lib.homeManagerConfiguration {
         pkgs = pkgsFor "x86_64-linux";
         extraSpecialArgs = {

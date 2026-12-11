@@ -16,7 +16,7 @@
 # it just runs.
 #
 # Apply with:
-#   nix run home-manager/master -- switch --flake ~/nixos#vx@vxdev
+#   vm-deploy vxdev      # on work; the guest has no checkout of this repo
 {
   pkgs,
   lib,
@@ -82,7 +82,7 @@ in
       executable = true;
       text = ''
         #!/bin/sh
-        # Managed by ~/nixos (hosts/vxdev/home.nix): runs the newest T3 server.
+        # Managed by the nixos repo (hosts/vxdev/home.nix): runs the newest T3 server.
         dir="$HOME/.t3/runtime/versions"
         latest=$(ls -1 "$dir" 2>/dev/null | sort -V | tail -n 1)
         if [ -z "$latest" ] || [ ! -x "$dir/$latest/t3" ]; then
