@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Bootstrap a fresh Debian 12 VM into the `vx@vxdev` home-manager config --
-# the vxsuite build guest. Meant to be curl'd into a box that has nothing on it
+# Prepare a fresh Debian 12 VM to receive a home-manager config from `work`
+# (`vm-deploy <guest>`). Meant to be curl'd into a box that has nothing on it
 # but a Debian install and a `vx` user:
 #
 #   curl -fsSL https://raw.githubusercontent.com/eventualbuddha/nixos/main/bootstrap-vm.sh | bash
@@ -15,7 +15,7 @@
 #
 # WHERE THIS FITS: everything this script fetches is allowlisted read-only in the
 # egress filter -- the four nixos.org hosts (NOTES 46, `egress_filter.py`),
-# deb.debian.org and security.debian.org for apt, and github.com for the clone.
+# deb.debian.org and security.debian.org for apt.
 # On the NAT network it needs no policy at all.
 #
 # The one hard ordering rule: if the guest is already on the isolated net,
@@ -25,18 +25,12 @@
 # allowlist fail with a reason rather than as a download timeout.
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/eventualbuddha/nixos}"
-REPO_REF="${REPO_REF:-main}"
-REPO_DIR="${REPO_DIR:-$HOME/nixos}"
-# The flake's homeConfigurations attribute, and the user it hardcodes. Both are
-# set in hosts/vxdev/home.nix; changing one here without the other just moves
-# the failure later.
-HM_TARGET="${HM_TARGET:-vx@vxdev}"
+# The user hosts/vxdev/home.nix hardcodes.
 TARGET_USER="${TARGET_USER:-vx}"
 CHECK="${CHECK:-}"
 
 step_n=0
-step() { step_n=$((step_n + 1)); printf '\n\033[1;35m[%d/8]\033[0m %s\n' "$step_n" "$*"; }
+step() { step_n=$((step_n + 1)); printf '\n\033[1;35m[%d/7]\033[0m %s\n' "$step_n" "$*"; }
 say()  { printf '      %s\n' "$*"; }
 skip() { printf '      \033[2m-- already done: %s\033[0m\n' "$*"; }
 warn() { printf '      \033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -101,7 +95,7 @@ else
 fi
 
 # The login-shell activation in hosts/vxdev/home.nix runs `sudo -n chsh`, so
-# this step is a hard prerequisite for step 8 rather than a convenience.
+# this step is a hard prerequisite for `vm-deploy` rather than a convenience.
 
 # ---------------------------------------------------------------------------
 step "Egress: vmguard proxy, if this guest is behind one"
@@ -209,9 +203,7 @@ if [ -z "$CHECK" ]; then
   say "nix $(nix --version | awk '{print $3}')"
 fi
 
-# Flakes for the user. Also passed explicitly on every nix call below, so the
-# script works even on a box where this file is somehow not read -- this exists
-# so that *interactive* use after the bootstrap works too.
+# Flakes for the user, so interactive nix use in the guest works.
 if grep -qs "experimental-features" "$HOME/.config/nix/nix.conf"; then
   skip "flakes enabled in ~/.config/nix/nix.conf"
 else
@@ -282,76 +274,28 @@ EOF
 fi
 
 # ---------------------------------------------------------------------------
-step "Clone $REPO_URL"
+step "Let $TARGET_USER add store paths (vm-deploy copies over ssh-ng)"
 
-if [ -d "$REPO_DIR/.git" ]; then
-  if [ -n "$(git -C "$REPO_DIR" status --porcelain)" ]; then
-    # Not touching a dirty tree. Re-running the bootstrap on a machine someone
-    # has been editing should activate what is there, not silently discard it.
-    warn "$REPO_DIR has uncommitted changes -- leaving it exactly as it is"
-  else
-    say "updating existing checkout"
-    run git -C "$REPO_DIR" fetch --quiet origin "$REPO_REF"
-    run git -C "$REPO_DIR" checkout --quiet "$REPO_REF"
-    run git -C "$REPO_DIR" merge --quiet --ff-only "origin/$REPO_REF"
-  fi
+if grep -qsE "^trusted-users.*\b$TARGET_USER\b" /etc/nix/nix.conf; then
+  skip "$TARGET_USER is in trusted-users"
 else
-  say "cloning into $REPO_DIR"
-  run git clone --quiet --branch "$REPO_REF" "$REPO_URL" "$REPO_DIR"
+  if [ -n "$CHECK" ]; then
+    say "would add 'trusted-users = root $TARGET_USER' to /etc/nix/nix.conf"
+  else
+    echo "trusted-users = root $TARGET_USER" | sudo tee -a /etc/nix/nix.conf >/dev/null
+    sudo systemctl restart nix-daemon
+    say "added $TARGET_USER to trusted-users"
+  fi
 fi
 
-# ---------------------------------------------------------------------------
-step "Activate the home-manager config ($HM_TARGET)"
-
-if [ -n "$CHECK" ]; then
-  say "would build .#homeConfigurations.\"$HM_TARGET\".activationPackage and run its activate"
-  say "would move aside any pre-existing dotfile it wants to own"
-  printf '\n\033[1;32mCHECK complete\033[0m -- nothing was changed.\n'
-  exit 0
-fi
-
-NIX_FLAGS=(--extra-experimental-features "nix-command flakes")
-
-say "building (first run compiles nothing but downloads a lot; several minutes)"
-nix "${NIX_FLAGS[@]}" build --no-link \
-  "$REPO_DIR#homeConfigurations.\"$HM_TARGET\".activationPackage" \
-  || die "build failed -- nothing has been activated, the box is as it was"
-
-ACT="$(nix "${NIX_FLAGS[@]}" eval --raw "$REPO_DIR#homeConfigurations.\"$HM_TARGET\".activationPackage")"
-
-# home-manager refuses to activate when a file it manages already exists as a
-# real file, and a stock Debian home has several of exactly those (.bashrc,
-# .profile, .bash_logout from /etc/skel). The `home-manager` CLI's -b flag
-# handles this, but using the CLI means `nix run home-manager/master`, whose
-# version is unrelated to the home-manager this flake pins in flake.lock.
-# Enumerating the tree the activation package will link and moving those
-# specific files aside keeps the pinned version and needs no CLI at all.
-if [ -d "$ACT/home-files" ]; then
-  moved=0
-  while IFS= read -r rel; do
-    target="$HOME/${rel#./}"
-    # -L first: home-manager's own symlinks from a previous generation are
-    # expected and must not be "backed up" into a pile of dead copies.
-    if [ -e "$target" ] && [ ! -L "$target" ]; then
-      mv -f "$target" "$target.pre-home-manager"
-      say "moved aside ~/${rel#./} -> ~/${rel#./}.pre-home-manager"
-      moved=$((moved + 1))
-    fi
-  done < <(cd "$ACT/home-files" && find . -mindepth 1 \( -type f -o -type l \) -printf '%P\n')
-  [ "$moved" -eq 0 ] && say "no pre-existing dotfiles in the way"
-fi
-
-say "activating"
-"$ACT/activate"
+[ -z "$CHECK" ] || { printf '\n\033[1;32mCHECK complete\033[0m -- nothing was changed.\n'; exit 0; }
 
 # ---------------------------------------------------------------------------
 printf '\n\033[1;32mDone.\033[0m\n\n'
-say "login shell: $(getent passwd "$TARGET_USER" | cut -d: -f7)"
-say "  (set by the setLoginShell activation in hosts/vxdev/home.nix, which is"
-say "   why passwordless sudo had to come first -- it runs 'sudo -n chsh')"
-printf '\n'
-say "Open a new login shell to land in it. Then, still to do by hand:"
-say "  1. claude /login          -- the guest holds its own subscription token"
-say "  2. move this guest's NIC onto the vmguard network, on work, if it is still on NAT"
-say "  3. clone vxsuite into ~/code/vxsuite; \`proj\` and 10-vendor-tools.fish assume it"
+say "Still to do:"
+say "  1. on work: add a Host entry and a vm-deploy case for this guest, then"
+say "     run 'vm-deploy <guest>' to push and activate homeConfigurations.\"vx@<guest>\""
+say "  2. claude /login          -- the guest holds its own subscription token"
+say "  3. move this guest's NIC onto its vmguard network, on work, if it is still on NAT"
+say "  4. clone vxsuite into ~/code/vxsuite; \`proj\` and 10-vendor-tools.fish assume it"
 printf '\n'

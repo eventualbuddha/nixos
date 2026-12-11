@@ -111,42 +111,41 @@ verify commits made on the other machine.
 
 ## Bootstrapping a new vxsuite VM
 
-A fresh Debian 12 guest with nothing on it but a `vx` user becomes a working
-build VM with one command, run inside the guest:
+A fresh Debian 12 guest with nothing on it but a `vx` user is made ready for
+`vm-deploy` with one command, run inside the guest:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/eventualbuddha/nixos/main/bootstrap-vm.sh | bash
 ```
 
-`bootstrap-vm.sh` does the eight things that are otherwise hand-work: passwordless
-sudo, apt prerequisites, the multi-user nix install, flakes, the nix-daemon proxy
-drop-in, cloning this repo, and activating `homeConfigurations."vx@vxdev"`. It is
-idempotent -- re-running it on a configured box changes nothing -- and `CHECK=1`
-prints what each step would do without touching anything.
+`bootstrap-vm.sh` does passwordless sudo, apt prerequisites, the multi-user nix
+install, flakes, the nix-daemon proxy drop-in, and `trusted-users = root vx`. It
+is idempotent, and `CHECK=1` prints what each step would do without touching
+anything. It does not clone this repo; the guest never holds a copy (see below).
 
-Two things about it are worth knowing before you use it.
+Then, on work: give the guest a `Host` entry in `hosts/work/configuration.nix`,
+a `homeConfigurations."vx@<guest>"` in `flake.nix` and a case in `vm-deploy`
+(`modules/nixos-deploy.nix`), get that onto main, and run `vm-deploy <guest>`.
+The first activation renames the stock `/etc/skel` dotfiles to `*.pre-hm`.
 
 **Where it goes in the vmguard order.** Run it only after the guest has vmguard's
 MITM CA and proxy environment -- without those there is no egress at all and every
-fetch hangs. Either side of moving the guest onto the isolated network is fine.
-Everything it fetches is allowlisted read-only: the four nixos.org hosts (NOTES
-46), `deb.debian.org` and `security.debian.org` for apt, and `github.com` for the
-clone. The script checks reachability before running the nix installer, so a
-too-early run fails with a reason rather than as a download timeout.
+fetch hangs. Everything it fetches is allowlisted read-only: the four nixos.org
+hosts (NOTES 46) and `deb.debian.org` / `security.debian.org`. The script checks
+reachability before running the nix installer, so a too-early run fails with a
+reason rather than as a download timeout.
 
 **The nix-daemon proxy drop-in.** On a multi-user install the *daemon* does all
 substituter traffic, and systemd units inherit nothing from the shell -- so behind
-vmguard, every user-side proxy variable can be perfectly correct and nix still
-cannot reach the binary cache. `/etc/systemd/system/nix-daemon.service.d/override.conf`
-is what fixes it. The existing VM has had that file since its own setup, written
-by hand and recorded nowhere; the script is now where it lives.
+vmguard, every user-side proxy variable can be correct and nix still cannot reach
+the binary cache. `/etc/systemd/system/nix-daemon.service.d/override.conf` fixes it.
 
-What the script deliberately does **not** do is the vmguard guest side -- the MITM
-CA into the trust store, `/etc/profile.d/vmguard.sh`, the apt proxy config. That is
-`guest-setup.sh`, which lives on `work` outside this repo because it needs the CA,
-and that key does not belong here. The script detects whether it has run and
-adapts. Still by hand afterwards: `claude /login`, moving the guest's NIC onto the
-isolated network, and cloning vxsuite into `~/code/vxsuite`.
+The vmguard guest side -- the MITM CA into the trust store,
+`/etc/profile.d/vmguard.sh`, the apt proxy config -- is not in the script because
+it needs the CA, which does not belong in this repo. For vxdev that is
+`~/vx/guest-setup.sh` on work; vxbuild's was done by hand (below). Still by hand
+afterwards: `claude /login`, moving the guest's NIC onto its isolated network, and
+cloning vxsuite into `~/code/vxsuite`.
 
 ## Guest configs are pushed, not pulled
 
