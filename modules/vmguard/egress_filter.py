@@ -930,18 +930,6 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    # download cannot walk off these hosts even if the metadata says otherwise.
                    "gitbutler.com", "app.gitbutler.com", "releases.gitbutler.com",
 
-                   # moshi-hook INSTALL only, requested ahead of first use (NOTES 42). The whole
-                   # `curl -fsSL https://getmoshi.app/install.sh | sh` chain is four GETs across
-                   # these two hosts: install.sh -> cdn /hook/latest/version.txt -> the tarball
-                   # -> checksums.txt (which the installer verifies with sha256sum). GET-only fits
-                   # it exactly, and the tarball is the only thing that lands on disk.
-                   #
-                   # NOTE: this covers installing the binary, NOT running it. `moshi serve` talks to
-                   # api.getmoshi.app, which is in OPEN_HOSTS — deliberately, and NOT in this tier,
-                   # because a read-only entry could not have constrained it anyway. See the
-                   # comment on that entry and NOTES 42.
-                   "getmoshi.app", "cdn.getmoshi.app",
-
                    # Nix, on request (NOTES 46). nixos.org 403'd in the deny log; the rest of
                    # the chain was walked ahead of its own 403s rather than one at a time. The
                    # whole flow — installing with
@@ -1051,12 +1039,6 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    # endpoint are tunnelled by the unit, like Codex's.
                    "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
                    "www.googleapis.com",
-                   #
-                   # moshi's image/link CDN (`GET /NZr521Lx`, a short-code path). The narrow
-                   # counterpart to api.getmoshi.app in OPEN_HOSTS: this one is content served
-                   # to the guest, so the read-only tier really does constrain it, unlike the
-                   # WebSocket host that had to go in OPEN_HOSTS (NOTES 42).
-                   "i.getmoshi.app",
                    #
                    # Two more doc sites, one 403'd GET each, exactly the item-31 shape: what the
                    # agent read while working, not what a tool depends on. `support.circleci.com`
@@ -1189,27 +1171,9 @@ READ_ONLY_POST_PATHS = {
 #
 # `100.54.242.68` lived here from 2026-08-04 (NOTES 28) until 2026-08-11, when it was removed on
 # request — no longer needed. It is denied again like any unlisted host.
-OPEN_HOSTS = {
-              # moshi-hook's daemon backend (NOTES 42), opened on request. This one is here for a
-              # reason worth reading before adding anything like it: `moshi serve` reaches it as
-              # `GET wss://…/api/v1/hosts/<hostId>/connect` — a WebSocket. The upgrade is a GET, so
-              # READ_ONLY_HOSTS would have admitted it and it would have *looked* like the
-              # narrowest tier in this file, but this addon implements only `request()`: once
-              # mitmproxy passes the 101, frames flow in BOTH directions, unfiltered and unlogged.
-              # A method-based rule cannot gate a WebSocket, so listing it here is not a widening
-              # over the read-only tier — it is the same access, honestly labelled.
-              #
-              # Two things this host does that no other entry in this file does. (a) The outbound
-              # frames are agent events: cwd, project name, tool name, model, and the command text
-              # itself. (b) The INBOUND direction carries `approval.decision` frames that unblock
-              # the guest's agent — the only inbound control channel in this policy; everything
-              # else here is data-in or gated data-out. Bounded by the daemon only forwarding hook
-              # events and only honouring decisions for action ids it raised itself, which is the
-              # daemon's own logic and not something this gate enforces.
-              #
-              # Logged as open_host: true, so the handshake lands in the WRITE audit trail — but only the
-              # handshake. Frame traffic after the upgrade is invisible here by construction.
-              "api.getmoshi.app"}
+# moshi-hook's api.getmoshi.app lived here (NOTES 42) until 2026-12-11, removed with moshi
+# (NOTES 72). Its WebSocket is why this tier exists; read NOTES 42 before adding to it.
+OPEN_HOSTS = set()
 
 # moon/proto reach launch.moonrepo.app with POSTs, so they can't ride READ_ONLY_HOSTS (GET/HEAD
 # only). Scope to the exact host + exact paths, inject no creds, deny everything else there.

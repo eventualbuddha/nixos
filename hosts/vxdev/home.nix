@@ -41,9 +41,6 @@ in
 {
   imports = [
     ../../home/core
-    # moshi-hook is wanted here and on work, but not on judy -- so it is
-    # imported per-host rather than living in home/core or home/desktop.
-    ../../home/moshi.nix
     # vite-plus: vxdev only, because its managed node/pnpm runtimes are musl
     # builds that cannot exec on NixOS. See the header of that file.
     ../../home/vite-plus.nix
@@ -96,14 +93,6 @@ in
   };
 
   programs.home-manager.enable = true;
-
-  # User services don't read /etc/profile.d/vmguard.sh, so the proxy that is
-  # the guest's only route out has to be given to moshi-hook explicitly.
-  systemd.user.services.moshi-hook.Service.Environment = [
-    "HTTP_PROXY=http://192.168.124.1:8080"
-    "HTTPS_PROXY=http://192.168.124.1:8080"
-    "NO_PROXY=localhost,127.0.0.1,::1"
-  ];
 
   # The guest's T3 server runs as t3code.service (from `t3 service install`), so
   # it is up after a reboot whether or not the desktop app on work is; the app
@@ -277,8 +266,8 @@ in
   #                               home/core/claude-code.nix), which home-manager
   #                               writes into hm-session-vars.sh and this module
   #                               finally sources. Without it `claude` and
-  #                               `moshi-hook` are simply missing: they are the
-  #                               two tools nix bootstraps rather than packages.
+  #                               `codex` are simply missing: they are the
+  #                               tools nix bootstraps rather than packages.
   #   vmguard proxy               kept, below. /etc/profile.d is read by login
   #                               shells only, so ~/.bashrc is the only thing
   #                               covering non-login interactive ones -- without
@@ -309,7 +298,7 @@ in
       [ -f /etc/profile.d/vmguard.sh ] && . /etc/profile.d/vmguard.sh
 
       # hm-session-vars.sh carries home.sessionPath (~/.local/bin, i.e. claude
-      # and moshi-hook) and EDITOR/VISUAL, but home-manager sources it only from
+      # and codex) and EDITOR/VISUAL, but home-manager sources it only from
       # ~/.profile -- which non-login interactive shells never read. Without
       # this, `claude` is missing in exactly those shells and present in login
       # ones, which is a miserable thing to debug. The script self-guards on
