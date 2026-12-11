@@ -34,13 +34,12 @@
     };
 
     # The vxsuite build VM. Debian, not NixOS, and no YubiKey is passed through
-    # to the guest -- so unlike judy and work this is a plain ed25519 key rather
-    # than an sk- one, and the private half lives on disk in the guest at
-    # ~/.ssh/id_ed25519. Listed here so judy and work verify commits made in the
+    # to the guest -- so unlike judy and work this is an ECDSA key sealed to
+    # the guest's virtual TPM rather than an sk- one. Listed here so judy and work verify commits made in the
     # VM; see hosts/vxdev/home.nix for the signing side.
     vxdev = {
       principals = [ "brian@voting.works" ];
-      key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINup0Nm8u0IKBab62buEN8H/D1BQXrmKEYnCZt7ouX5n";
+      key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB/YO56Hxt5knY2jpecsgnAP0icQlrK5bBGalW8Oy+Vnc1RHbt9waJVnjW0s7QeJn2quvJ2ZW3tJVSvnVoRo5n0=";
     };
 
     # The Mac mini. Plain ed25519 like vxdev: no YubiKey there.

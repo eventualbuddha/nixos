@@ -431,13 +431,19 @@ in
     credential.helper = "";
   };
 
-  # No YubiKey is passed through to this guest, so the sk- key home/core/git.nix
-  # defaults to cannot be used at all -- ssh-keygen would need the token present
-  # to produce a signature. This is a plain ed25519 key that lives only here,
-  # generated with:
-  #   ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 \
-  #     -C "brian@voting.works git signing (vxvm local)"
-  # and registered as a Signing Key at https://github.com/settings/keys.
-  programs.git.signing.key = "/home/vx/.ssh/id_ed25519.pub";
+  # No YubiKey reaches this guest, so it signs with an ECDSA key sealed to the
+  # VM's virtual TPM: usable by anything in the guest, but not copyable out of
+  # it. Generated with:
+  #   ssh-tpm-keygen -C "brian@voting.works git signing (vxsuite vTPM)" -f ~/.ssh/id_ecdsa.tpm -N ""
+  # (then renamed to ~/.ssh/id_ecdsa.{tpm,pub}) and registered as a Signing Key
+  # on GitHub. The TPM is libvirt's swtpm (hosts/common.nix); vx is in `tss`.
+  services.ssh-tpm-agent.enable = true;
+  programs.git.signing.key = "/home/vx/.ssh/id_ecdsa.pub";
+  # Points ssh-keygen at the TPM agent explicitly, since T3's user services
+  # don't get the session's SSH_AUTH_SOCK.
+  programs.git.settings.gpg.ssh.program = "${pkgs.writeShellScript "ssh-keygen-tpm" ''
+    export SSH_AUTH_SOCK="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-tpm-agent.sock"
+    exec ${pkgs.openssh}/bin/ssh-keygen "$@"
+  ''}";
 
 }
