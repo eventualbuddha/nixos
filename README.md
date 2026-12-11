@@ -147,6 +147,27 @@ and that key does not belong here. The script detects whether it has run and
 adapts. Still by hand afterwards: `claude /login`, moving the guest's NIC onto the
 isolated network, and cloning vxsuite into `~/code/vxsuite`.
 
+## Guest configs are pushed, not pulled
+
+`vm-deploy vxdev|vxbuild` (on work) builds `homeConfigurations."vx@<guest>"` from
+the signed tip of `main`, copies it into the guest over ssh, and activates it
+there; the guest needs Nix (`trusted-users = root vx`) but no checkout and no
+egress for it. `--unverified <flake>` pushes a local tree instead.
+
+## vxbuild: the build VM behind its own proxy (work)
+
+`ssh vxbuild` (`192.168.125.10`, isolated network `vxbuild`). Its proxy is
+`vmguard-vxbuild`: GitHub only, writes only to votingworks, reads learnt from
+an observe run (`modules/vmguard/NOTES.md` 73). While observing:
+
+```
+sudo jq -r 'select(.kind=="OBSERVE") | .host' /var/lib/vmguard-vxbuild/requests.log | sort | uniq -c | sort -rn
+```
+
+Guest side, set up by hand like vxdev's: the CA in
+`/usr/local/share/ca-certificates/vmguard-vxbuild.crt`, `/etc/profile.d/vmguard.sh`,
+the apt proxy, and the nix-daemon proxy drop-in, all naming `192.168.125.1:8080`.
+
 ## VMGuard: a vxsuite VM's egress proxy (work, judy)
 
 A vxsuite guest sits on an isolated libvirt network (`vmguard`) with no route

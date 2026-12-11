@@ -42,6 +42,12 @@
       key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB/YO56Hxt5knY2jpecsgnAP0icQlrK5bBGalW8Oy+Vnc1RHbt9waJVnjW0s7QeJn2quvJ2ZW3tJVSvnVoRo5n0=";
     };
 
+    # The vxbuild guest, like vxdev: an ECDSA key sealed to its virtual TPM.
+    vxbuild = {
+      principals = [ "brian@voting.works" ];
+      key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBOQJdVDBFC/mDo1AdH+BqXOhEGBZJKvvG0YmO4ImsLOdkP93YoFjyVJlmH094yReEULO5jYbcSaHlYCdGcJEGyc=";
+    };
+
     # Passkey in 1Password, used from the phone through nixos-approve-web on
     # work; bound to that page's RP ID, work.tail42107.ts.net.
     phone = {

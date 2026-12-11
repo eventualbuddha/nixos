@@ -262,9 +262,9 @@ let
 
       out=$(nix build --no-link --print-out-paths "$flake#homeConfigurations.\"vx@$guest\".activationPackage")
       echo "Copying $out to $target..."
-      nix copy --to "ssh-ng://$target?remote-program=/nix/var/nix/profiles/default/bin/nix-daemon" "$out"
+      nix copy --no-check-sigs --to "ssh-ng://$target?remote-program=/nix/var/nix/profiles/default/bin/nix-daemon" "$out"
       # shellcheck disable=SC2029 # $out is meant to expand here
-      ssh "$target" "$out/activate"
+      ssh "$target" ". /etc/profile.d/vmguard.sh; $out/activate"
       echo "$(date -Is) $guest ''${rev:-unverified} $out" >>"''${XDG_STATE_HOME:-$HOME/.local/state}/vm-deploy.log"
     '';
   };
