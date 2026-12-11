@@ -38,12 +38,12 @@ from mitmproxy import http
 # mitmproxy 12 removed ctx.log; use the stdlib logging module instead.
 log = logging.getLogger("vmguard")
 
-# Which guest this instance gates (NOTES 73). "vxsuite" is the policy this file describes;
+# Which guest this instance gates (NOTES 73). "vxdev" is the policy this file describes;
 # "vxbuild" keeps only GitHub, writes only to votingworks, and its own read-only list. With
 # VMGUARD_OBSERVE=1, a vxbuild instance also lets any other GET/HEAD through, logged as OBSERVE,
 # so one real build can show which hosts belong in that list.
-PROFILE = os.environ.get("VMGUARD_PROFILE", "vxsuite")
-assert PROFILE in ("vxsuite", "vxbuild"), f"unknown VMGUARD_PROFILE {PROFILE!r}"
+PROFILE = os.environ.get("VMGUARD_PROFILE", "vxdev")
+assert PROFILE in ("vxdev", "vxbuild"), f"unknown VMGUARD_PROFILE {PROFILE!r}"
 OBSERVE = PROFILE == "vxbuild" and os.environ.get("VMGUARD_OBSERVE") == "1"
 # The VMs that vxbuild's trusted builds run nested inside it use this listener instead. Their
 # TLS is tunnelled, never bumped, so the images carry no MITM CA: hosts are gated at CONNECT

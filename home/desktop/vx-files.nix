@@ -1,4 +1,4 @@
-# Moving files between this machine and the vxsuite guest (`vx`), both ways,
+# Moving files between this machine and the vxdev guest (`vxdev`), both ways,
 # without handing the guest anything it can drive on its own.
 #
 # The guest is assumed compromised. That is the premise of modules/vmguard.nix,
@@ -31,7 +31,7 @@
 #   `sshfs -f` keeps the process in the foreground so the unit being active
 #   means the mount is real, and stopping the unit takes it down.
 #
-#   `vxclip` and `vxopen` do not need the mount. Each is one `ssh vx cat`, for
+#   `vxclip` and `vxopen` do not need the mount. Each is one `ssh vxdev cat`, for
 #   the common case of a single image that wants to be pasted somewhere.
 #
 # Into the guest
@@ -60,7 +60,7 @@ in
   home.file."vx-inbox/.keep".text = "";
 
   systemd.user.services.vx-mount = {
-    Unit.Description = "Mount the vxsuite guest's home read-only at ~/vx over sshfs";
+    Unit.Description = "Mount the vxdev guest's home read-only at ~/vx over sshfs";
     Service = {
       ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p ${mountPoint}";
       # ro:               nothing on this side should ever write into the guest
@@ -78,7 +78,7 @@ in
         "-o ssh_command=${pkgs.openssh}/bin/ssh"
         "-o ro,reconnect,ServerAliveInterval=15,ServerAliveCountMax=3"
         "-o idmap=user,follow_symlinks"
-        "vx:/home/vx"
+        "vxdev:/home/vx"
         mountPoint
       ];
       # sshfs unmounts itself on SIGTERM; this is for a mount it left behind
@@ -100,7 +100,7 @@ in
     # worth preserving through the quoting, since it is how a path in the
     # guest home is naturally typed.
     __vx_complete_guest_path = {
-      description = "Complete a path inside the vxsuite guest";
+      description = "Complete a path inside the vxdev guest";
       body = ''
         set -l tok (commandline -ct)
         set -l dir (string replace -r '[^/]*$' "" -- $tok)
@@ -116,13 +116,13 @@ in
           case "*"
             set -f remote (string escape -- $dir)
         end
-        ssh -o BatchMode=yes -o ConnectTimeout=3 vx "ls $flags -- $remote" 2>/dev/null \
+        ssh -o BatchMode=yes -o ConnectTimeout=3 vxdev "ls $flags -- $remote" 2>/dev/null \
           | string replace -r '^' -- $dir
       '';
     };
 
     vx-mount = {
-      description = "Mount the vxsuite guest's home read-only at ~/vx";
+      description = "Mount the vxdev guest's home read-only at ~/vx";
       body = ''
         systemctl --user start vx-mount.service
         and echo "guest home is at ~/vx (read-only); vx-umount to drop it"
@@ -136,14 +136,14 @@ in
     };
 
     vxclip = {
-      description = "Put a file from the vxsuite guest on the clipboard";
+      description = "Put a file from the vxdev guest on the clipboard";
       body = ''
         if test (count $argv) -ne 1
           echo "usage: vxclip <path in guest, relative to /home/vx or absolute>" >&2
           return 2
         end
         set -l tmp (mktemp -t vxclip.XXXXXX); or return
-        if ssh vx cat -- (string escape -- $argv[1]) > $tmp
+        if ssh vxdev cat -- (string escape -- $argv[1]) > $tmp
           set -l mime (${pkgs.file}/bin/file -b --mime-type $tmp)
           # wl-copy offers a text payload under every text type a paste target
           # might ask for, but only when it is left to recognise text itself;
@@ -164,7 +164,7 @@ in
     };
 
     vxopen = {
-      description = "Copy files out of the vxsuite guest into ~/vx-stage and open them";
+      description = "Copy files out of the vxdev guest into ~/vx-stage and open them";
       body = ''
         if test (count $argv) -lt 1
           echo "usage: vxopen <path in guest>..." >&2
@@ -175,7 +175,7 @@ in
         for p in $argv
           # scp's SFTP mode takes the remote path as-is (no remote shell), so
           # it must not be quoted for one; a leading ~ is still expanded.
-          scp -q vx:$p $stage/; or return
+          scp -q vxdev:$p $stage/; or return
           xdg-open $stage/(path basename -- $p)
         end
       '';

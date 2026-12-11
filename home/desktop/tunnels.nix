@@ -1,5 +1,5 @@
 # Port-forward-on-demand for viewing the vxsuite frontend dev server (port 3000
-# in the `vx` guest) at localhost:3000 here.
+# in the `vxdev` guest) at localhost:3000 here.
 #
 # Worth doing even on work, where the guest's address is directly reachable and
 # http://192.168.124.179:3000 would load: browsers only grant a secure context
@@ -64,7 +64,7 @@
   };
 
   systemd.user.services.tunnel-frontend-master = {
-    Unit.Description = "Hold the shared SSH connection to vx that the forwards ride on";
+    Unit.Description = "Hold the shared SSH connection to vxdev that the forwards ride on";
     Service = {
       # -N: no remote command, since this connection exists only to be the
       # master. ControlMaster=yes overrides the `no` in hosts/common.nix -- this
@@ -89,14 +89,14 @@
         "-o ControlPersist=5m"
         "-o ServerAliveInterval=15"
         "-o ServerAliveCountMax=3"
-        "vx"
+        "vxdev"
       ];
     };
   };
 
   systemd.user.services."tunnel-frontend@" = {
     Unit = {
-      Description = "Forward one connection to vx:3000";
+      Description = "Forward one connection to vxdev:3000";
       # Wants, not Requires: if the master can't come up the forward should
       # still run and make its own direct connection.
       Wants = [ "tunnel-frontend-master.service" ];
@@ -113,7 +113,7 @@
       # inherits stdout, so anything ssh prints is written inline as response
       # bytes, on top of the real HTTP response.
       StandardError = "journal";
-      ExecStart = "${pkgs.openssh}/bin/ssh -W localhost:3000 vx";
+      ExecStart = "${pkgs.openssh}/bin/ssh -W localhost:3000 vxdev";
     };
   };
 }

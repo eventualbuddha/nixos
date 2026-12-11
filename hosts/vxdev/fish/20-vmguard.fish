@@ -1,9 +1,7 @@
 # Managed by home-manager (hosts/vxdev/home.nix).
 #
-# Egress from this guest goes through the vmguard proxy on whichever host it is
-# booted on -- work and judy each run one -- and nothing reaches the internet
-# directly. The address below is the same on both, which is what keeps this file
-# host-independent; see modules/vmguard.nix.
+# Egress from this guest goes through the vmguard proxy on work, and nothing
+# reaches the internet directly; see modules/vmguard.nix.
 #
 # The bash half of this lives at /etc/profile.d/vmguard.sh system-wide, written
 # per-guest outside this repo; this is the fish half, which used to be a

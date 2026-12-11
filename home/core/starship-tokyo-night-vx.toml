@@ -1,5 +1,5 @@
 # The upstream "tokyo-night" preset with one change: its blue ramp swapped for
-# VotingWorks purple, so the vxsuite VM's prompt is visibly not judy or work.
+# VotingWorks purple, so the vxdev VM's prompt is visibly not judy or work.
 #
 # Colors come from vxsuite itself, so this tracks the product's own palette:
 #   #6638b6  the logo circle in libs/ui/src/left_nav.tsx -- the brand purple

@@ -139,7 +139,7 @@ in
   # /etc/shells accumulating dead entries, and it would pin the login shell to
   # one generation. The profile symlink follows whatever generation is current.
   # The trade is that `nix-collect-garbage -d` plus a broken generation could
-  # leave the login shell dangling; recover with `ssh vx -t /bin/bash`.
+  # leave the login shell dangling; recover with `ssh vxdev -t /bin/bash`.
   home.activation.setLoginShell = lib.hm.dag.entryAfter [ "writeBoundary" ] (
     let
       shell = "${config.home.homeDirectory}/.nix-profile/bin/fish";
@@ -176,7 +176,7 @@ in
   #
   # Guarded on authorized_keys being non-empty. This is the one step in this
   # file that can lock you out of the machine it runs on, and a guest with no
-  # key installed would be reachable only over `virsh console vxsuite` from
+  # key installed would be reachable only over `virsh console vxdev` from
   # work. Declining to remove the only working auth method is far cheaper than
   # that recovery, and the guard makes a fresh-VM bootstrap ordering mistake a
   # no-op instead of a lockout.
@@ -215,7 +215,7 @@ in
 
   # Purple prompt on the VM. home/core/shell.nix sets the stock tokyo-night
   # preset for every machine; this overrides just the colors with VotingWorks
-  # purple, so the vxsuite VM's terminals are distinguishable from judy's and
+  # purple, so the vxdev VM's terminals are distinguishable from judy's and
   # work's at a glance. See the header of the toml for where the colors come
   # from.
   # The theme comes from the shared preset file; the project segment is spliced
@@ -316,7 +316,7 @@ in
     # confusing split to debug. This restores what Debian did.
     #
     # The PATH block before it is for login shells started *from* fish -- which
-    # is every `ssh vx '<cmd>'`, since fish is the login shell and runs the
+    # is every `ssh vxdev '<cmd>'`, since fish is the login shell and runs the
     # command string. fish exports __ETC_PROFILE_NIX_SOURCED and
     # __HM_SESS_VARS_SOURCED, then Debian's /etc/profile resets PATH
     # unconditionally, and both scripts see their guard and return without

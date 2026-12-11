@@ -33,8 +33,7 @@
     };
 
     # The libvirt USB attach/detach CLI, consumed through its `homeModules.default`
-    # from home/libvirt.nix. NixOS hosts only (judy, work): the Debian guest in
-    # hosts/vxdev has no libvirtd to point it at.
+    # from home/libvirt.nix, on work only.
     virsh-usb = {
       url = "github:eventualbuddha/virsh-usb";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -170,8 +169,8 @@
         ];
       };
 
-      # Standalone home-manager, for machines that are not NixOS. `vx` is the
-      # Debian 12 VM vxsuite is built in -- Debian on purpose, since that is
+      # Standalone home-manager, for machines that are not NixOS. `vx@vxdev` is
+      # the Debian 12 VM vxsuite is built in -- Debian on purpose, since that is
       # what VotingWorks ships on and parts of the repo assume it. It gets
       # home/core (the portable half) and none of home/desktop.
       #

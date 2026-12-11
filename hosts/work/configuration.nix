@@ -15,7 +15,7 @@ let
   # (modules/vmguard/NOTES.md item 7).
   #
   # Bound to a name because two separate things need it and must not drift
-  # apart: the `Host vx` block below, and the relay's proxy target.
+  # apart: the `Host vxdev` block below, and the relay's proxy target.
   guestAddr = "192.168.124.179";
 in
 {
@@ -80,7 +80,7 @@ in
 
   # 125 GiB of RAM and no swap partition. zram gives the kernel somewhere to
   # page under pressure -- mostly insurance for heavy from-source rebuilds and
-  # for the vxsuite guest's 64 GiB reservation.
+  # for the vxdev guest's 64 GiB reservation.
   zramSwap.enable = true;
 
   # --- Containers ------------------------------------------------------------
@@ -91,17 +91,17 @@ in
   # `sudo docker` too. Keep that.
   virtualisation.docker.enable = true;
 
-  # --- The vxsuite VM --------------------------------------------------------
+  # --- The vxdev VM ----------------------------------------------------------
   #
-  # This is the machine the VM actually runs on, so `ssh vx` is a direct hop
+  # This is the machine the VM actually runs on, so `ssh vxdev` is a direct hop
   # across the bridge. Everything else about the alias -- user, agent
-  # forwarding, connection multiplexing -- comes from the `Host vx` block in
+  # forwarding, connection multiplexing -- comes from the `Host vxdev` block in
   # ../common.nix; only the address is host-specific.
   #
-  # The guest is defined in libvirt's own state (`virsh dumpxml vxsuite`), not
+  # The guest is defined in libvirt's own state (`virsh dumpxml vxdev`), not
   # here -- NixOS has no declarative option for libvirt domains.
   programs.ssh.extraConfig = ''
-    Host vx
+    Host vxdev vx
       HostName ${guestAddr}
 
     # The vxbuild guest, on its own vmguard network (modules/vmguard-vxbuild.nix).
@@ -111,6 +111,46 @@ in
       User vx
       ForwardAgent no
   '';
+
+  # virt-manager (libvirt/QEMU-KVM), for the vxdev and vxbuild guests. OVMF (UEFI guest firmware)
+  # ships by default now, no separate opt-in needed.
+  virtualisation.libvirtd.enable = true;
+  # Virtual TPMs for the guests, so a guest key can be used but not copied out.
+  virtualisation.libvirtd.qemu.swtpm.enable = true;
+  programs.virt-manager.enable = true;
+
+  # No libvirt SSH proxy (`ssh qemu/<domain>` over vsock). Nothing here uses
+  # it, since the guests are reached by address (`Host vxdev`, `Host vxbuild`),
+  # and the `Include` it adds to /etc/ssh/ssh_config breaks ssh inside
+  # appimage-run's sandbox (see programs.appimage in ../common.nix). The sandbox runs in a
+  # user namespace where root-owned files appear to be owned by nobody, and ssh
+  # refuses an included config file with that owner: "Bad owner or permissions
+  # on .../30-libvirt-ssh-proxy.conf", and then it exits.
+  virtualisation.libvirtd.sshProxy = false;
+
+  # virtiofsd, for `<filesystem><driver type='virtiofs'/>` shares -- the vxdev
+  # VM mounts ~/code/vxsuite and ~/code/election-definitions that way. libvirt
+  # looks for the vhost-user backend's JSON descriptor in a fixed set of
+  # directories rather than on $PATH, so merely installing the package isn't
+  # enough; `vhostUserPackages` is what puts the descriptor somewhere libvirt
+  # actually searches. Without this, starting such a domain fails with
+  # "Unable to find a satisfying virtiofsd".
+  virtualisation.libvirtd.qemu.vhostUserPackages = [ pkgs.virtiofsd ];
+
+  # USB passthrough from virt-manager's console ("Redirect USB device").
+  # spice-gtk shells out to `spice-client-glib-usb-acl-helper` to chown the
+  # device node, and that helper has to be privileged -- upstream ships it
+  # setuid, which the store cannot do. Without this, redirection fails with the
+  # helper simply not being found: nothing installs it onto PATH otherwise, so
+  # the error names a missing binary rather than a missing privilege.
+  #
+  # This option is the whole fix -- it puts a `cap_fowner+ep` wrapper in
+  # /run/wrappers/bin and installs spice-gtk for its polkit actions. Capability
+  # rather than full setuid, but the grant is still real: as upstream's
+  # description says, it lets unprivileged users hand *any* USB device on the
+  # machine to a VM. Acceptable on single-user desktops; it is the reason this
+  # is opt-in rather than on by default.
+  virtualisation.spiceUSBRedirection.enable = true;
 
   # --- Inbound SSH to the guest, for clients that can't take two hops --------
   #
@@ -149,13 +189,13 @@ in
   # tailnet can reach and the LAN cannot. That is strictly tighter than the
   # Fedora original, which sat on 0.0.0.0:2222 with nothing in front of it.
   systemd.sockets.vx-ssh-forward = {
-    description = "Listen for SSH connections bound for the vxsuite guest";
+    description = "Listen for SSH connections bound for the vxdev guest";
     wantedBy = [ "sockets.target" ];
     socketConfig.ListenStream = "2222";
   };
 
   systemd.services.vx-ssh-forward = {
-    description = "Relay :2222 to the vxsuite guest's sshd";
+    description = "Relay :2222 to the vxdev guest's sshd";
     # Started by the socket, so no `wantedBy`. `requires` rather than `wants`:
     # without the passed-in listening fd this process has nothing to serve.
     requires = [ "vx-ssh-forward.socket" ];
@@ -200,7 +240,8 @@ in
   users.groups.brian.gid = 1000;
   users.users.brian = {
     group = "brian";
-    extraGroups = [ "users" ]; # keep the membership isNormalUser would have granted
+    # users: the membership isNormalUser would have granted. libvirtd: the libvirtd above.
+    extraGroups = [ "users" "libvirtd" ];
     # Start brian's systemd user manager at boot, not at first login, so the
     # user services that make this machine reachable from elsewhere come up
     # after a reboot with nobody at the desk: T3's background service
@@ -254,6 +295,8 @@ in
   home-manager.users.brian.imports = [
     # The guest as a T3 linked environment, over a forward this side holds.
     ../../home/vx-t3.nix
+    # virsh-usb and LIBVIRT_DEFAULT_URI, for the libvirtd above.
+    ../../home/libvirt.nix
     # Keeps the T3 background service above current, unless agents are running.
     ../../home/t3-update.nix
   ];
