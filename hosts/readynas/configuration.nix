@@ -426,16 +426,172 @@ in
 
   # --- Disk health -----------------------------------------------------------
 
+  # Each periodic job reports to its own healthchecks.io check, so a broken disk
+  # emails. Schedule: btrfs scrub on the 1st, md parity check on the 15th, long
+  # SMART self-test on the 22nd; they read every disk end to end, so never
+  # together. Replacing a disk: nas-migration.md, "Replacing a disk".
+
+  # smartd only runs the self-tests; readynas-disk-health reads the results.
   services.smartd = {
     enable = true;
     autodetect = true;
+    defaults.autodetected = "-a -s (S/../.././04|L/../22/./04)";
   };
 
-  # Monthly checksum scrub of the data volume (ReadyNAS OS scheduled its own).
+  # Checksum scrub of the data volume. Its unit is sandboxed off the network,
+  # which the healthchecks pings need.
   services.btrfs.autoScrub = {
     enable = true;
     fileSystems = [ "/data" ];
     interval = "monthly";
+  };
+  services.healthchecks-ping."btrfs-scrub@data" = { };
+  systemd.services."btrfs-scrub@data" = {
+    overrideStrategy = "asDropin";
+    serviceConfig = {
+      PrivateNetwork = false;
+      RestrictAddressFamilies = [
+        "AF_INET"
+        "AF_INET6"
+      ];
+    };
+  };
+
+  # Hourly, and on every mdadm event (md-event below). Fails on anything wrong
+  # right now (degraded array, parity mismatch, failing SMART, pending sectors,
+  # heat), and on any rise in a counter that never goes back down (reallocated
+  # sectors, ATA errors, btrfs errors): such a rise fails one run, so it emails
+  # once and then recovers.
+  services.healthchecks-ping.readynas-disk-health = { };
+  systemd.services.readynas-disk-health = {
+    description = "Check md arrays, SMART and btrfs error counters";
+    path = with pkgs; [
+      btrfs-progs
+      gawk
+      jq
+      smartmontools
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      StateDirectory = "readynas-disk-health";
+    };
+    script = ''
+      set +e -u
+      state=/var/lib/readynas-disk-health
+      fail=0
+      bad() { echo "PROBLEM: $*"; fail=1; }
+      increased() {
+        local f=$state/$1
+        if [ -r "$f" ] && [ "$2" -gt "$(cat "$f")" ]; then
+          bad "$3 rose from $(cat "$f") to $2"
+        fi
+        echo "$2" > "$f"
+      }
+
+      n=$(grep -c '^md' /proc/mdstat)
+      [ "$n" -eq 6 ] || bad "expected 6 md arrays, found $n"
+      for md in /sys/block/md*/md; do
+        dev=$(basename "$(dirname "$md")")
+        level=$(cat "$md/level")
+        degraded=$(cat "$md/degraded")
+        mismatch=$(cat "$md/mismatch_cnt")
+        echo "$dev $level degraded=$degraded sync=$(cat "$md/sync_action") mismatch=$mismatch"
+        [ "$degraded" -eq 0 ] || bad "$dev is degraded ($degraded member(s) missing)"
+        # md1 is swap, where RAID10 mismatches are normal.
+        [ "$level" = raid10 ] || [ "$mismatch" -eq 0 ] || bad "$dev parity mismatch_cnt=$mismatch"
+      done
+
+      disks=$(for s in /sys/block/md*/slaves/*; do
+        basename "$(dirname "$(readlink -f "$s")")"
+      done | sort -u)
+      [ "$(echo "$disks" | wc -w)" -eq 4 ] || bad "expected 4 disks in the arrays, found: $disks"
+      for d in $disks; do
+        j=$(smartctl -j -i -H -A -l error -l selftest "/dev/$d")
+        rc=$?
+        attr() { jq "[.ata_smart_attributes.table[]? | select(.id == $1) | .raw.value][0] // 0" <<< "$j"; }
+        serial=$(jq -r '.serial_number // "unknown"' <<< "$j")
+        temp=$(jq '.temperature.current // 0' <<< "$j")
+        realloc=$(attr 5)
+        pending=$(attr 197)
+        offline=$(attr 198)
+        errlog=$(jq '.ata_smart_error_log.summary.count // 0' <<< "$j")
+        echo "$d $serial temp=$temp realloc=$realloc pending=$pending offline=$offline errlog=$errlog smartctl=$rc"
+        # smartctl(8) EXIT STATUS: bits 0-4 and 7 mean "can't read" or "failing
+        # now"; 5 and 6 only mean "something happened once", covered below.
+        [ $((rc & 159)) -eq 0 ] || bad "$d: smartctl exit status $rc"
+        [ "$pending" -eq 0 ] || bad "$d: $pending pending sectors"
+        [ "$offline" -eq 0 ] || bad "$d: $offline offline uncorrectable sectors"
+        [ "$temp" -le 55 ] || bad "$d: $temp °C"
+        increased "$serial.realloc" "$realloc" "$d: reallocated sectors"
+        increased "$serial.errlog" "$errlog" "$d: ATA error log count"
+      done
+
+      if stats=$(btrfs device stats /data); then
+        grep -v ' 0$' <<< "$stats"
+        increased btrfs-errors "$(awk '{ s += $2 } END { print s + 0 }' <<< "$stats")" \
+          "btrfs error counters (btrfs device stats /data)"
+      else
+        bad "btrfs device stats /data failed"
+      fi
+
+      exit $fail
+    '';
+  };
+  systemd.timers.readynas-disk-health = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "5min";
+      OnUnitActiveSec = "1h";
+    };
+  };
+
+  # Monthly RAID parity check of every array but swap. md runs the checks one
+  # at a time (they share disks), and throttles them under other I/O.
+  # readynas-disk-health also flags a mismatch, hourly, until the next check.
+  services.healthchecks-ping.readynas-md-check = { };
+  systemd.services.readynas-md-check = {
+    description = "md RAID parity check";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStopPost = lib.mkBefore [
+        (pkgs.writeShellScript "md-check-cancel" ''
+          for md in /sys/block/md*/md; do
+            [ "$(cat "$md/sync_action")" != check ] || echo idle > "$md/sync_action"
+          done
+        '')
+      ];
+    };
+    script = ''
+      set -u
+      arrays=()
+      for md in /sys/block/md*/md; do
+        [ "$(cat "$md/level")" = raid10 ] || arrays+=("$md")
+      done
+      for md in "''${arrays[@]}"; do
+        echo check > "$md/sync_action" || echo "$md: could not start check"
+      done
+      busy() {
+        for md in "''${arrays[@]}"; do
+          [ "$(cat "$md/sync_action")" = idle ] || return 0
+        done
+        return 1
+      }
+      while busy; do sleep 300; done
+      fail=0
+      for md in "''${arrays[@]}"; do
+        n=$(cat "$md/mismatch_cnt")
+        echo "$(basename "$(dirname "$md")") mismatch_cnt=$n"
+        [ "$n" -eq 0 ] || fail=1
+      done
+      exit $fail
+    '';
+  };
+  systemd.timers.readynas-md-check = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-15 01:00:00";
+      Persistent = true;
+    };
   };
 
   # Dead man's switch (../../modules/healthchecks.nix), check "readynas alive":
@@ -471,6 +627,11 @@ in
     kexec-tools
     rsync
     apacheHttpd # htpasswd, for restic server client logins
+    # Called by mdadm --monitor (PROGRAM in hardware-configuration.nix).
+    (writeShellScriptBin "md-event" ''
+      ${util-linux}/bin/logger -t md-event -- "$*"
+      ${systemd}/bin/systemctl start --no-block readynas-disk-health.service
+    '')
   ];
 
   # First NixOS on this box. Do not bump on upgrades.

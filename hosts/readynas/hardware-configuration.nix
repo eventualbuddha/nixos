@@ -64,9 +64,8 @@ in
       ARRAY /dev/md/data-1 UUID=56b226b3:1b2f8583:2ce68a46:e91a54a8
       ARRAY /dev/md/data-2 UUID=620b293f:a7d1953f:f23e6b9b:385437dd
       ARRAY /dev/md/data-3 UUID=271e25d5:eb54c5e4:c77f38cd:4b28e8b4
-      # No mail on this box. mdadm --monitor reports degraded/failed arrays to
-      # the journal instead.
-      PROGRAM /run/current-system/sw/bin/logger
+      # No mail on this box: md events trigger the disk health check instead.
+      PROGRAM /run/current-system/sw/bin/md-event
     '';
   };
 
