@@ -1567,15 +1567,31 @@ HOST_HANDLERS = {
     **{h: _handle_copilot for h in COPILOT_HOSTS},
 }
 
-# vxbuild's read-only hosts, from its observe run (NOTES 73). Empty until then.
-VXBUILD_READ_ONLY_HOSTS = set()
-# Hosts the nested build VMs may reach through INNER_PORT, from the same run.
-VXBUILD_INNER_HOSTS = set()
+# vxbuild's read-only hosts, from its observe run: a v4.1.1 trusted build from the ISO fetch
+# through the online phase, plus vxbuild's own setup (NOTES 74).
+VXBUILD_READ_ONLY_HOSTS = {
+    "cdimage.debian.org", "deb.debian.org", "security.debian.org",  # base ISO; vxbuild's apt
+    "downloads.claude.ai", "releases.openai.com",                     # Claude Code / Codex installers
+    "raw.githubusercontent.com", "release-assets.githubusercontent.com",
+    "cache.nixos.org", "channels.nixos.org", "releases.nixos.org",
+}
+# cdimage.debian.org redirects ISO downloads to one of Debian's cdimage frontends.
+VXBUILD_READ_ONLY_HOST_PATTERNS = (re.compile(r"[a-z]+\.ftp\.acc\.umu\.se"),)
+# Hosts the nested build VMs may reach through INNER_PORT, from the same run. Tunnelled, so any
+# method; nothing but the host is checked.
+VXBUILD_INNER_HOSTS = {
+    "votingworks-apt-snapshots.s3.us-west-2.amazonaws.com",           # apt, base VM and online phase
+    "github.com", "release-assets.githubusercontent.com",            # repo clones; Electron
+    "registry.npmjs.org", "registry.yarnpkg.com", "nodejs.org",
+    "cdn.playwright.dev", "playwright.download.prss.microsoft.com",
+    "static.rust-lang.org", "index.crates.io", "static.crates.io",
+    "pypi.org", "files.pythonhosted.org", "index.rubygems.org",
+}
 
 if PROFILE == "vxbuild":
     HOST_HANDLERS = {h: HOST_HANDLERS[h] for h in ("codeload.github.com", "api.github.com", "github.com")}
     READ_ONLY_HOSTS = VXBUILD_READ_ONLY_HOSTS
-    READ_ONLY_HOST_PATTERNS = ()
+    READ_ONLY_HOST_PATTERNS = VXBUILD_READ_ONLY_HOST_PATTERNS
     READ_ONLY_POST_PATHS = {}
     OPEN_HOSTS = set()
 

@@ -1982,6 +1982,18 @@ needs doing, and how to back everything out.
     goes false in the module. Model backends are tunnelled as for vxsuite. Own MITM CA in
     `/var/lib/vmguard-vxbuild`, same `secrets.env`. Tests: `tests/test_vxbuild.py`.
 
+74. **vxbuild's lists, from one observed build (2026-12-11).** A v4.1.1 trusted build run on
+    vxbuild from the ISO download through the online phase (the offline phase has no network),
+    with an `egress-observe` inventory so no existing VM was touched. The nested VMs it builds
+    get their own listener (`VMGUARD_INNER_PORT`, 8081): HTTPS tunnelled, never bumped, so the
+    images carry no MITM CA, and gated by host only (`VXBUILD_INNER_HOSTS`). They needed proxy
+    settings in `/etc/environment` plus a sudoers `env_keep`, and Electron's downloader also
+    `ELECTRON_GET_USE_PROXY=1` and `GLOBAL_AGENT_HTTPS_PROXY`. vxbuild itself
+    (`VXBUILD_READ_ONLY_HOSTS`) needed Debian (ISO, with a pattern for cdimage's
+    `*.ftp.acc.umu.se` redirect targets, and apt), the Claude Code and Codex installers, two
+    GitHub content hosts and Nix. Six CONNECTs from the nested VMs to the proxy's own address
+    were left out; the build passed regardless. Observe mode is now off.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
