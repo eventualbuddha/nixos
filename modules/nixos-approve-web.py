@@ -21,6 +21,7 @@ SIGNERS = os.environ["ALLOWED_SIGNERS"]
 SSH_KEYGEN = os.environ["SSH_KEYGEN"]
 AUTHOR = os.environ["AUTHOR"]
 PORT = int(os.environ["PORT"])
+REGISTRATION = os.environ.get("REGISTRATION") == "1"
 
 REPO = os.path.join(STATE, "repo.git")
 CREDS = os.path.join(STATE, "credentials.json")
@@ -142,7 +143,8 @@ def index_page():
     )
     body = f"<h1>nixos approvals</h1><p>main is <code>{main[:12]}</code>.</p>"
     body += f"<ul>{items}</ul>" if items else "<p>No branches ahead of main.</p>"
-    body += '<p><a href="/register">Register a passkey</a></p>'
+    if REGISTRATION:
+        body += '<p><a href="/register">Register a passkey</a></p>'
     return page("nixos approvals", body)
 
 
@@ -202,11 +204,15 @@ document.getElementById('go').onclick=async()=>{{try{{
 
 
 def api_register(d):
+    if not REGISTRATION:
+        raise ValueError("registration is closed")
     spki = unb64u(d["spki"])
     if len(spki) != 91 or spki[26] != 0x04:
         raise ValueError("not a P-256 public key")
     point = spki[26:]
     creds = load_creds()
+    if d["cred"] in creds:
+        raise ValueError("this passkey is already registered")
     creds[d["cred"]] = b64u(point)
     tmp = CREDS + ".tmp"
     with open(tmp, "w") as f:
@@ -301,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, index_page(), "text/html; charset=utf-8")
             if u.path == "/review":
                 return self.send(200, review_page(parse_qs(u.query)["b"][0]), "text/html; charset=utf-8")
-            if u.path == "/register":
+            if u.path == "/register" and REGISTRATION:
                 return self.send(200, register_page(), "text/html; charset=utf-8")
             self.send(404, "not found", "text/plain")
         except Exception as e:

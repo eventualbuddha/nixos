@@ -280,6 +280,7 @@ in
     httpsPort = lib.mkOption { type = lib.types.port; default = 8443; };
     port = lib.mkOption { type = lib.types.port; default = 8781; };
     author = lib.mkOption { type = lib.types.str; default = "Brian Donovan <brian@donovans.cc>"; };
+    registration = lib.mkEnableOption "/register, to add a passkey; off once yours is registered";
   };
 
   config = lib.mkMerge [
@@ -312,6 +313,7 @@ in
           SSH_KEYGEN = "${pkgs.openssh}/bin/ssh-keygen";
           AUTHOR = cfg.author;
           PORT = toString cfg.port;
+          REGISTRATION = if cfg.registration then "1" else "0";
         };
         serviceConfig = {
           ExecStart = "${pkgs.python3}/bin/python3 -I ${./nixos-approve-web.py}";
