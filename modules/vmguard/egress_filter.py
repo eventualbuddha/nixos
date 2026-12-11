@@ -70,6 +70,44 @@ WRITE_ORGS = {"votingworks", "eventualbuddha"}      # compared lower-cased
 PAT  = os.environ["GH_PAT"]                          # host-side only
 AUTH = "Basic " + base64.b64encode(f"x-access-token:{PAT}".encode()).decode()
 
+# Repos whose `main` the guest may never move (NOTES 71). Each is something a host builds as
+# root: the nixos flake itself, and the eventualbuddha flake inputs it pins. The guest keeps every
+# other write in them (branches, PRs, comments); `main` moves only from a host, by a signed
+# merge (`nixos-approve`). Covered transports: git push (_push_ref_updates), REST merge, branch
+# delete and rename, and the GraphQL merge/auto-merge ops (_graphql_merge_targets_protected).
+PROTECTED_REPOS = {"eventualbuddha/nixos", "eventualbuddha/proj", "eventualbuddha/virsh-usb"}
+PROTECTED_REF = "refs/heads/main"
+GQL_MERGE_OPS = {"mergepullrequest", "mergepullrequestasync", "mergepullrequestsinstack",
+                 "enablepullrequestautomerge"}
+
+def _is_protected(owner, repo):
+    repo = repo[:-4] if repo.lower().endswith(".git") else repo
+    return f"{owner}/{repo}".lower() in PROTECTED_REPOS
+
+def _push_ref_updates(body):
+    """Ref names a git-receive-pack request body updates, or None if it can't be parsed.
+    The body opens with pkt-lines `<old> <new> <ref>[\\0caps]` ended by a flush (0000)."""
+    refs, i = [], 0
+    while True:
+        if len(body) < i + 4:
+            return None
+        try:
+            n = int(body[i:i + 4], 16)
+        except ValueError:
+            return None
+        if n == 0:
+            return refs
+        if n < 4 or len(body) < i + n:
+            return None
+        line = body[i + 4:i + n].split(b"\0", 1)[0].rstrip(b"\n").decode("ascii", "replace")
+        i += n
+        if line.startswith("shallow "):
+            continue
+        parts = line.split(" ")
+        if len(parts) != 3:            # push-cert and anything else unexpected: fail closed
+            return None
+        refs.append(parts[2])
+
 # api.github.com: allow non-mutating REST methods (GET/HEAD) freely, and allow GraphQL
 # reads (POST /graphql with no mutation). GraphQL MUTATIONS are allowed only when both:
 #   (1) every top-level mutation field is in MUTATION_ALLOW (PR/issue lifecycle only), and
@@ -317,6 +355,11 @@ COMMENT_EDIT_RE = re.compile(
 RENAME_BRANCH_RE = re.compile(
     r"^/repos/(?P<owner>[A-Za-z0-9._-]+)/(?P<repo>[A-Za-z0-9._-]+)"
     r"/branches/(?P<ref>(?:[A-Za-z0-9._-]|%2[Ff]|/)+)/rename$")
+
+def _touches_protected_ref(mo):
+    ref = mo.group("ref").replace("%2F", "/").replace("%2f", "/")
+    return _is_protected(mo.group("owner"), mo.group("repo")) and \
+        f"refs/heads/{ref}".lower() == PROTECTED_REF
 
 def _ref_is_plain(raw_ref):
     """True if the (possibly %2F-encoded) branch decodes to conventional, traversal-free
@@ -613,6 +656,34 @@ def _resolve_owners(ids):
     # empty set = the mutation named no target we could place in an org -> caller denies
     return owners
 
+_REPOS_Q = ("query($ids:[ID!]!){nodes(ids:$ids){__typename "
+            "... on Repository{nameWithOwner} "
+            "... on PullRequest{repository{nameWithOwner}}}}")
+
+def _resolve_repos(ids):
+    """owner/name of every Repository/PullRequest among ids; None on any failure."""
+    payload = json.dumps({"query": _REPOS_Q, "variables": {"ids": sorted(ids)}}).encode()
+    req = urllib.request.Request(
+        "https://api.github.com/graphql", data=payload,
+        headers={"Authorization": f"Bearer {PAT}", "Content-Type": "application/json",
+                 "User-Agent": "vmguard"})
+    try:
+        with _DIRECT.open(req, timeout=8) as r:
+            nodes = json.loads(r.read())["data"]["nodes"]
+        return {(n.get("nameWithOwner") or (n.get("repository") or {}).get("nameWithOwner")
+                 or "").lower() for n in nodes if n}
+    except Exception:
+        return None
+
+def _graphql_merge_targets_protected(ids, owners):
+    """True if a merge op may land in a PROTECTED_REPOS repo. Only owners of a protected repo
+    trigger the lookup, and a failed lookup counts as protected (fail closed)."""
+    protected_owners = {r.split("/")[0] for r in PROTECTED_REPOS}
+    if not {o.lower() for o in owners} & protected_owners:
+        return False
+    repos = _resolve_repos(ids)
+    return repos is None or bool(repos & PROTECTED_REPOS)
+
 def graphql_decision(flow):
     """Classify a POST /graphql request. Returns (decision, detail):
     decision is 'read' | 'mutation-ok' | 'deny'; detail is a small dict of METADATA for the
@@ -672,6 +743,10 @@ def graphql_decision(flow):
     if bad_orgs:
         return "deny", {"why": "org not permitted", "ops": sorted(all_fields),
                         "orgs": sorted(owners), "bad_orgs": bad_orgs}
+    if (any(f.lower() in GQL_MERGE_OPS for f in all_fields)
+            and _graphql_merge_targets_protected(ids, owners)):
+        return "deny", {"why": "merge into protected repo", "ops": sorted(all_fields),
+                        "orgs": sorted(owners)}
     return "mutation-ok", {"ops": sorted(all_fields), "orgs": sorted(owners)}
 
 # ---- 3. non-GitHub policy --------------------------------------------------------------
@@ -1366,6 +1441,8 @@ def _handle_github_api(flow):
         if mo:
             return _path_write_decision(flow, mo, "review reply in", reply=True)
         mo = RENAME_BRANCH_RE.match(path_only)             # rename a branch
+        if mo and _touches_protected_ref(mo):
+            return _deny(flow, "rename of protected branch denied", op="write")
         if mo and _ref_is_plain(mo.group("ref")):
             return _path_write_decision(flow, mo, "branch rename in", ref=mo.group("ref"))
     if m == "PATCH":
@@ -1377,10 +1454,14 @@ def _handle_github_api(flow):
             return _path_write_decision(flow, mo, "comment edit in", comment_edit=True)
     if m == "PUT":
         mo = MERGE_PR_RE.match(path_only)                  # merge a PR (sync or async)
+        if mo and _is_protected(mo.group("owner"), mo.group("repo")):
+            return _deny(flow, "PR merge in protected repo denied", op="write")
         if mo:
             return _path_write_decision(flow, mo, "PR merge in", merge=True)
     if m == "DELETE":
         mo = DELETE_REF_RE.match(path_only)                # post-merge branch cleanup
+        if mo and _touches_protected_ref(mo):
+            return _deny(flow, "delete of protected branch denied", op="write")
         if mo and _ref_is_plain(mo.group("ref")):
             return _path_write_decision(flow, mo, "branch delete in", ref=mo.group("ref"))
         mo = DELETE_COMMENT_RE.match(path_only)            # drop one issue/PR comment
@@ -1405,6 +1486,11 @@ def _handle_github_web(flow):
             if owner.lower() not in WRITE_ORGS:
                 return _deny(flow, f"write to {owner}/{repo} not in allowed orgs",
                              owner=owner, repo=repo, op=op)
+            if _is_protected(owner, repo) and flow.request.method == "POST":
+                refs = _push_ref_updates(flow.request.get_content() or b"")
+                if refs is None or PROTECTED_REF in refs:
+                    return _deny(flow, f"push to {PROTECTED_REF} of {owner}/{repo} denied",
+                                 owner=owner, repo=repo, op=op, refs=refs)
             flow.request.headers["authorization"] = AUTH
             _log("WRITE", flow, owner=owner, repo=repo)   # audit trail for the sensitive op
             return

@@ -76,6 +76,19 @@ in
     settings.gpg.ssh.allowedSignersFile = "${config.home.homeDirectory}/.config/git/allowed_signers";
   };
 
+  # No signing by default in this repo: agents commit freely, and the only
+  # signature that counts is the approval `nixos-approve` makes (modules/nixos-deploy.nix).
+  programs.git.includes =
+    map
+      (url: {
+        condition = "hasconfig:remote.*.url:${url}";
+        contents.commit.gpgSign = false;
+      })
+      [
+        "https://github.com/eventualbuddha/nixos"
+        "https://github.com/eventualbuddha/nixos.git"
+      ];
+
   # mkDefault so a machine with a different key set (the vxsuite build VM)
   # can render its own without mkForce -- see hosts/vxdev/home.nix.
   xdg.configFile."git/allowed_signers".text = lib.mkDefault (signingData.render lib signingData.keys);

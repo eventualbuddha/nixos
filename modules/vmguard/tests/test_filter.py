@@ -33,6 +33,8 @@ spec.loader.exec_module(gf)
 
 # grabbed before decide() below monkey-patches the module attribute away
 _real_resolve = gf._resolve_owners
+# merge ops whose owner could hold a protected repo look the repo up; default to a non-protected one
+gf._resolve_repos = lambda ids: {"eventualbuddha/scratch"}
 
 _fails = 0
 def check(name, got, want):
@@ -1288,6 +1290,54 @@ try:
     os.remove(os.environ["VMGUARD_DENYLOG"])
 except OSError:
     pass
+
+# ---- protected repos (NOTES 71): the guest never moves `main` of nixos or its eventualbuddha inputs ----
+def pkt(line):
+    return b"%04x" % (len(line) + 4) + line
+Z, A = "0" * 40, "a" * 40
+def push(repo, refs, raw=None):
+    body = raw if raw is not None else b"".join(
+        pkt(f"{Z} {A} {r}".encode() + (b"\0report-status side-band-64k\n" if i == 0 else b"\n"))
+        for i, r in enumerate(refs)) + b"0000PACK..."
+    flow = types.SimpleNamespace(request=types.SimpleNamespace(
+        pretty_host="github.com", method="POST", path=f"/{repo}/git-receive-pack",
+        path_components=repo.split("/") + ["git-receive-pack"], query={}, headers={},
+        get_content=lambda: body))
+    flow.response = None
+    gf.EgressFilter().request(flow)
+    return "deny" if flow.response is not None else "allow"
+check("prot/push_branch",        push("eventualbuddha/nixos", ["refs/heads/agent/fix"]), "allow")
+check("prot/push_main",          push("eventualbuddha/nixos", ["refs/heads/main"]), "deny")
+check("prot/push_main_dotgit",   push("eventualbuddha/nixos.git", ["refs/heads/main"]), "deny")
+check("prot/push_main_case",     push("EventualBuddha/NixOS", ["refs/heads/main"]), "deny")
+check("prot/push_main_second",   push("eventualbuddha/nixos", ["refs/heads/x", "refs/heads/main"]), "deny")
+check("prot/push_input_main",    push("eventualbuddha/proj", ["refs/heads/main"]), "deny")
+check("prot/push_other_repo",    push("eventualbuddha/scratch", ["refs/heads/main"]), "allow")
+check("prot/push_vxsuite_main",  push("votingworks/vxsuite", ["refs/heads/main"]), "allow")
+check("prot/push_shallow",       push("eventualbuddha/nixos", None, pkt(b"shallow " + A.encode() + b"\n") + pkt(f"{Z} {A} refs/heads/main\0caps\n".encode()) + b"0000"), "deny")
+check("prot/push_cert",          push("eventualbuddha/nixos", None, pkt(b"push-cert\0caps\n") + b"0000"), "deny")
+check("prot/push_garbage",       push("eventualbuddha/nixos", None, b"zzzz"), "deny")
+check("prot/push_truncated",     push("eventualbuddha/nixos", None, pkt(f"{Z} {A} refs/heads/x\n".encode())), "deny")
+check("prot/parse",              gf._push_ref_updates(pkt(f"{Z} {A} refs/heads/a\0c\n".encode()) + pkt(f"{Z} {A} refs/tags/v1\n".encode()) + b"0000"), ["refs/heads/a", "refs/tags/v1"])
+check("prot/advert_ok",          gh("/eventualbuddha/nixos/info/refs?service=git-receive-pack"), "allow")
+check("prot/rest_merge",         gh("/repos/eventualbuddha/nixos/pulls/3/merge", "PUT", host=API), "deny")
+check("prot/rest_merge_async",   gh("/repos/eventualbuddha/virsh-usb/pulls/3/merge-async", "PUT", host=API), "deny")
+check("prot/rest_merge_other",   gh("/repos/eventualbuddha/scratch/pulls/3/merge", "PUT", host=API), "allow")
+check("prot/delete_main",        gh("/repos/eventualbuddha/nixos/git/refs/heads/main", "DELETE", host=API), "deny")
+check("prot/delete_branch",      gh("/repos/eventualbuddha/nixos/git/refs/heads/agent%2Ffix", "DELETE", host=API), "allow")
+check("prot/rename_main",        gh("/repos/eventualbuddha/nixos/branches/main/rename", "POST", host=API), "deny")
+check("prot/rename_branch",      gh("/repos/eventualbuddha/nixos/branches/agent/rename", "POST", host=API), "allow")
+MERGE_Q = "mutation{mergePullRequest(input:$i){pullRequest{merged}}}"
+gf._resolve_repos = lambda ids: {"eventualbuddha/nixos"}
+check("prot/gql_merge",          decide(MERGE_Q, {"i": {"pullRequestId": "PR_n"}}, {"eventualbuddha"}), "deny")
+check("prot/gql_automerge",      decide("mutation{enablePullRequestAutoMerge(input:$i){clientMutationId}}", {"i": {"pullRequestId": "PR_n"}}, {"eventualbuddha"}), "deny")
+check("prot/gql_comment_ok",     decide("mutation{addComment(input:$i){clientMutationId}}", {"i": {"subjectId": "PR_n"}}, {"eventualbuddha"}), "mutation-ok")
+gf._resolve_repos = lambda ids: None
+check("prot/gql_lookup_fails",   decide(MERGE_Q, {"i": {"pullRequestId": "PR_n"}}, {"eventualbuddha"}), "deny")
+check("prot/gql_vw_no_lookup",   decide(MERGE_Q, {"i": {"pullRequestId": "PR_1"}}, {"votingworks"}), "mutation-ok")
+gf._resolve_repos = lambda ids: {"eventualbuddha/scratch"}
+check("prot/gql_merge_other",    decide(MERGE_Q, {"i": {"pullRequestId": "PR_s"}}, {"eventualbuddha"}), "mutation-ok")
+
 
 print(f"\n{'ALL PASS' if _fails == 0 else str(_fails) + ' FAILED'}")
 sys.exit(1 if _fails else 0)

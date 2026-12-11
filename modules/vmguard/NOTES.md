@@ -1953,6 +1953,17 @@ needs doing, and how to back everything out.
     now read-only: GitHub-owned, GET/HEAD only, no credential injected (each URL carries its
     own short-lived signature). Only that one bucket is open, not other `github-production-*`
     buckets. Tests +7 (`ro/user_asset_*`, `ro/private_user_images*`).
+71. **`main` of the nixos repo and its own flake inputs is off limits (2026-12-11, on request).**
+    The guest could push `eventualbuddha/nixos` `main`, which the hosts build as root: a
+    compromised guest could rewrite this file or a host config and wait for the next deploy.
+    `PROTECTED_REPOS` (nixos, proj, virsh-usb) keeps every other write in those repos but denies
+    moving `main` by any route the policy otherwise allows: a git push naming `refs/heads/main`
+    (the receive-pack command list is parsed; push certificates or anything unparseable fail
+    closed), REST PR merge, REST delete or rename of `main`, and the GraphQL merge and
+    auto-merge ops. The GraphQL check looks up the target repo only when an owner of a
+    protected repo is involved, and a failed lookup denies. `main` now moves only by
+    `nixos-approve` on a host, and `nixos-deploy` refuses a tip without a YubiKey signature
+    (modules/nixos-deploy.nix). Tests +27 (`prot/*`).
 
 ## Running it: `Justfile` (RETIRED)
 

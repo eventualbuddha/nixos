@@ -25,14 +25,6 @@
       flake = false;
     };
 
-    zen-browser = {
-      url = "github:0xc000022070/zen-browser-flake";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        home-manager.follows = "home-manager";
-      };
-    };
-
     # The ~/projects worktree manager: binaries, fish function, completions and
     # starship segment, all from its `homeModules.default`. vxdev only.
     proj = {
@@ -85,7 +77,6 @@
       nixpkgs,
       home-manager,
       niri,
-      zen-browser,
       nix-darwin,
       ...
     }@inputs:

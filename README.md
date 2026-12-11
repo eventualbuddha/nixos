@@ -33,13 +33,28 @@ Adding a new machine: run `nixos-generate-config`, drop the two files under
 
 ## Applying changes
 
+Changes reach a NixOS desktop host (judy, work) in two steps, both on a host:
+
 ```
-nixos-rebuild build --flake .#<host>          # no root needed, just evaluates/builds
-sudo nixos-rebuild switch --flake .#<host>    # or: ./apply.sh
+nixos-approve [<branch>]   # review, then a signed merge into main (YubiKey touch)
+nixos-deploy               # sudo; verify main, then nixos-rebuild switch
 ```
 
-`./apply.sh` builds the host it is run on. Pass a name (`./apply.sh judy`) to
-build a different one.
+Agents commit on branches, unsigned, and never push `main`; the vxsuite VM
+cannot (vmguard, NOTES 71). `nixos-approve` shows what the branch adds, makes a
+merge commit signed with the host's `sk-` key, and pushes it. `nixos-deploy`
+runs as root from the installed system: it fetches `main` into
+`/var/lib/nixos-deploy/repo.git`, refuses unless the tip is signed by a key in
+the `sk-` subset of `home/core/signing-keys.nix` and descends from the last
+deployed commit, and then builds exactly that commit. `nixos-deploy build|test|boot`
+work too. `./apply.sh` runs `nixos-deploy`.
+
+Enrolling a host (once): deploy the first commit that has the module with
+`./apply.sh --unverified`, check that commit by hand, then
+`sudo nixos-deploy --trust <commit>`.
+
+`./apply.sh --unverified [host]` still builds the local checkout, uncommitted
+edits included, for testing a change before approving it.
 
 ## Recovery
 

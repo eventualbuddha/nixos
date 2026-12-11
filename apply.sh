@@ -91,6 +91,17 @@ fi
 # script works from any shell.
 PATH="/run/wrappers/bin:$PATH"
 
+# The normal path deploys only approved commits on origin/main (modules/nixos-deploy.nix).
+# `--unverified` builds this checkout as-is, uncommitted edits included.
+if [[ "${1:-}" != "--unverified" ]]; then
+  if command -v nixos-deploy >/dev/null 2>&1; then
+    exec nixos-deploy "$@"
+  fi
+  echo "nixos-deploy is not installed yet; run ./apply.sh --unverified once to install it." >&2
+  exit 1
+fi
+shift
+
 HOST="${1:-$(hostname)}"
 
 if ! nix eval --raw ".#nixosConfigurations.${HOST}.config.networking.hostName" >/dev/null 2>&1; then

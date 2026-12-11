@@ -28,7 +28,10 @@ let
     ];
 in
 {
-  imports = [ inputs.artcraft.nixosModules.default ];
+  imports = [
+    inputs.artcraft.nixosModules.default
+    ../modules/nixos-deploy.nix
+  ];
 
   # Bootloader.
   boot = {
@@ -111,6 +114,8 @@ in
   # virt-manager (libvirt/QEMU-KVM), for local VMs. OVMF (UEFI guest firmware)
   # ships by default now, no separate opt-in needed.
   virtualisation.libvirtd.enable = true;
+  # Virtual TPMs for the guests, so a guest key can be used but not copied out.
+  virtualisation.libvirtd.qemu.swtpm.enable = true;
   programs.virt-manager.enable = true;
 
   # No libvirt SSH proxy (`ssh qemu/<domain>` over vsock). Nothing here uses
