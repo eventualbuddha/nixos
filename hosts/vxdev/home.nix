@@ -233,6 +233,12 @@ in
     in
     base
     // {
+      # vxdev and vxbuild share this config; the hostname tells them apart.
+      hostname = {
+        ssh_only = false;
+        style = base.os.style;
+        format = "[$hostname ]($style)";
+      };
       # Two edits to the preset's format, both here rather than in the theme
       # file, so the invariant that file's header documents -- a diff of the two
       # tokyo-night presets is exactly the theme -- keeps holding. judy and work
@@ -240,6 +246,7 @@ in
       format =
         builtins.replaceStrings
           [
+            "$os"
             "$directory"
             # Language versions and the clock. On this VM the versions are a
             # constant -- one repo, one toolchain, pinned by the flake -- so they
@@ -251,6 +258,7 @@ in
             "[](fg:#362c4b bg:#241e33)$nodejs$bun$rust$golang$php[](fg:#241e33 bg:#1f1a2b)$time[ ](fg:#1f1a2b)"
           ]
           [
+            "$os$hostname"
             "\${custom.proj}$directory"
             "[ ](fg:#362c4b)"
           ]
