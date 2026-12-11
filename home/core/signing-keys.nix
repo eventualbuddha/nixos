@@ -42,6 +42,13 @@
       key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB/YO56Hxt5knY2jpecsgnAP0icQlrK5bBGalW8Oy+Vnc1RHbt9waJVnjW0s7QeJn2quvJ2ZW3tJVSvnVoRo5n0=";
     };
 
+    # Passkey in 1Password, used from the phone through nixos-approve-web on
+    # work; bound to that page's RP ID, work.tail42107.ts.net.
+    phone = {
+      principals = [ "brian@donovans.cc" ];
+      key = "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBBsnJY8xMXrEWqPLio27w7tI8dpYG10KDuh9ZCWSIeBhFpeb67x206PKzRany4RCpd79WwhqcIkHdDz5NUMvDqEAAAAVd29yay50YWlsNDIxMDcudHMubmV0";
+    };
+
     # The Mac mini. Plain ed25519 like vxdev: no YubiKey there.
     mini = {
       principals = [ "brian@donovans.cc" ];
