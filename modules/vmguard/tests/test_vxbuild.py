@@ -29,12 +29,18 @@ def check(name, got, want):
     _fails += not ok
     print(f"[{'PASS' if ok else 'FAIL'}] {name}: {got!r}" + ("" if ok else f"  (want {want!r})"))
 
-def run(gf, host, path, method="GET", body=b""):
+OUTER, INNER = ("192.168.125.1", 8080), ("192.168.125.1", 8081)
+os.environ["VMGUARD_INNER_PORT"] = "8081"
+
+def run(gf, host, path, method="GET", body=b"", port=OUTER, hook="request"):
     base = path.split("?")[0]
     flow = types.SimpleNamespace(request=types.SimpleNamespace(
         pretty_host=host, method=method, path=path, path_components=[c for c in base.split("/") if c],
-        query={}, headers={}, get_content=lambda: body))
+        query={}, headers={}, get_content=lambda: body), client_conn=types.SimpleNamespace(sockname=port))
     flow.response = None
+    if hook == "http_connect":
+        gf.EgressFilter().http_connect(flow)
+        return "deny" if flow.response is not None else "allow"
     gf.EgressFilter().request(flow)
     return "deny" if flow.response is not None else "allow"
 
@@ -60,6 +66,23 @@ for observe in (False, True):
     check(f"{t}/unknown_get", run(gf, "deb.debian.org", "/debian/dists/bookworm/Release"), "allow" if observe else "deny")
     check(f"{t}/unknown_post", run(gf, "deb.debian.org", "/x", "POST"), "deny")
     check(f"{t}/unknown_put", run(gf, "example.com", "/x", "PUT"), "deny")
+
+    # nested build VMs: tunnelled, never bumped, never credentialed
+    check(f"{t}/inner_connect", run(gf, "github.com", "", "CONNECT", port=INNER, hook="http_connect"), "allow" if observe else "deny")
+    check(f"{t}/outer_connect_untouched", run(gf, "github.com", "", "CONNECT", port=OUTER, hook="http_connect"), "allow")
+    check(f"{t}/inner_http_get", run(gf, "votingworks-apt-snapshots.s3.us-west-2.amazonaws.com", "/x", port=INNER), "allow" if observe else "deny")
+    check(f"{t}/inner_http_post", run(gf, "example.com", "/x", "POST", port=INNER), "deny")
+    ch = types.SimpleNamespace(context=types.SimpleNamespace(client=types.SimpleNamespace(sockname=INNER)), ignore_connection=False)
+    gf.EgressFilter().tls_clienthello(ch)
+    check(f"{t}/inner_tls_passthrough", ch.ignore_connection, True)
+    co = types.SimpleNamespace(context=types.SimpleNamespace(client=types.SimpleNamespace(sockname=OUTER)), ignore_connection=False)
+    gf.EgressFilter().tls_clienthello(co)
+    check(f"{t}/outer_tls_bumped", co.ignore_connection, False)
+    hdrs = {}
+    f = types.SimpleNamespace(request=types.SimpleNamespace(pretty_host="github.com", method="GET", path="/votingworks/vxsuite",
+        path_components=["votingworks", "vxsuite"], query={}, headers=hdrs), client_conn=types.SimpleNamespace(sockname=INNER), response=None)
+    gf.EgressFilter().request(f)
+    check(f"{t}/inner_github_no_pat", "authorization" in hdrs, False)
 
 print(f"\n{'ALL PASS' if _fails == 0 else str(_fails) + ' FAILED'}")
 sys.exit(1 if _fails else 0)

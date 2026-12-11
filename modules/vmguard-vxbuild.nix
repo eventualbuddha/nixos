@@ -11,6 +11,8 @@
 let
   listenHost = "192.168.125.1";
   listenPort = 8080;
+  # For the VMs its trusted builds nest inside it: TLS tunnelled, never bumped.
+  innerPort = 8081;
   observe = true;
   addon = pkgs.writeTextDir "egress_filter.py" (builtins.readFile ./vmguard/egress_filter.py);
 in
@@ -23,6 +25,7 @@ in
     environment = {
       VMGUARD_PROFILE = "vxbuild";
       VMGUARD_OBSERVE = if observe then "1" else "0";
+      VMGUARD_INNER_PORT = toString innerPort;
       VMGUARD_DENYLOG = "/var/lib/vmguard-vxbuild/requests.log";
     };
     preStart = ''
@@ -44,8 +47,11 @@ in
       RestartSec = 2;
       ExecStart = lib.concatStringsSep " " [
         "${pkgs.mitmproxy}/bin/mitmdump"
-        "--mode regular"
+        "--mode regular@${toString listenPort}"
+        "--mode regular@${toString innerPort}"
         "--set confdir=/var/lib/vmguard-vxbuild/mitmproxy-conf"
+        # ISOs and images: stream rather than hold whole bodies in memory.
+        "--set stream_large_bodies=10m"
         # Model backends for the agents, tunnelled unbumped as in ./vmguard.nix.
         "--ignore-hosts '^api\\.anthropic\\.com:443$'"
         "--ignore-hosts '^platform\\.claude\\.com:443$'"
@@ -53,7 +59,6 @@ in
         "--ignore-hosts '^auth\\.openai\\.com:443$'"
         "--ignore-hosts '^api\\.openai\\.com:443$'"
         "--listen-host ${listenHost}"
-        "--listen-port ${toString listenPort}"
         "-s ${addon}/egress_filter.py"
       ];
       NoNewPrivileges = true;
@@ -65,7 +70,7 @@ in
     };
   };
 
-  networking.firewall.interfaces."virbr-build".allowedTCPPorts = [ listenPort ];
+  networking.firewall.interfaces."virbr-build".allowedTCPPorts = [ listenPort innerPort ];
 
   services.logrotate.settings.vmguard-vxbuild = {
     files = "/var/lib/vmguard-vxbuild/requests.log";

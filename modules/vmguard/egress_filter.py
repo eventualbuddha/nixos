@@ -45,6 +45,10 @@ log = logging.getLogger("vmguard")
 PROFILE = os.environ.get("VMGUARD_PROFILE", "vxsuite")
 assert PROFILE in ("vxsuite", "vxbuild"), f"unknown VMGUARD_PROFILE {PROFILE!r}"
 OBSERVE = PROFILE == "vxbuild" and os.environ.get("VMGUARD_OBSERVE") == "1"
+# The VMs that vxbuild's trusted builds run nested inside it use this listener instead. Their
+# TLS is tunnelled, never bumped, so the images carry no MITM CA: hosts are gated at CONNECT
+# (and plain-HTTP requests at GET/HEAD), and no credential is ever added. 0 = no such listener.
+INNER_PORT = int(os.environ.get("VMGUARD_INNER_PORT", "0")) if PROFILE == "vxbuild" else 0
 
 # Non-mutating HTTP methods. Used as the read/write line by every rule in the file, GitHub or
 # not, so "read" means the same thing everywhere.
@@ -1565,6 +1569,8 @@ HOST_HANDLERS = {
 
 # vxbuild's read-only hosts, from its observe run (NOTES 73). Empty until then.
 VXBUILD_READ_ONLY_HOSTS = set()
+# Hosts the nested build VMs may reach through INNER_PORT, from the same run.
+VXBUILD_INNER_HOSTS = set()
 
 if PROFILE == "vxbuild":
     HOST_HANDLERS = {h: HOST_HANDLERS[h] for h in ("codeload.github.com", "api.github.com", "github.com")}
@@ -1588,9 +1594,33 @@ for _a, _b, _names in ((HOST_HANDLERS.keys(), READ_ONLY_HOSTS, "HOST_HANDLERS/RE
 _orphans = set(READ_ONLY_POST_PATHS) - READ_ONLY_HOSTS
 assert not _orphans, f"READ_ONLY_POST_PATHS host not in READ_ONLY_HOSTS: {sorted(_orphans)}"
 
+def _is_inner(client):
+    return INNER_PORT and client.sockname and client.sockname[1] == INNER_PORT
+
 class EgressFilter:
+    def http_connect(self, flow: http.HTTPFlow) -> None:
+        if not (INNER_PORT and _is_inner(flow.client_conn)):
+            return
+        if OBSERVE:
+            return _log("INNER_OBSERVE", flow)
+        if flow.request.pretty_host in VXBUILD_INNER_HOSTS:
+            return _log("INNER", flow)
+        return _deny(flow, "inner: host not on allowlist")
+
+    def tls_clienthello(self, data) -> None:
+        if INNER_PORT and _is_inner(data.context.client):
+            data.ignore_connection = True
+
     def request(self, flow: http.HTTPFlow) -> None:
         host = flow.request.pretty_host
+        if INNER_PORT and _is_inner(flow.client_conn):
+            if flow.request.method not in API_READ_METHODS:
+                return _deny(flow, "inner: non-read method denied")
+            if OBSERVE:
+                return _log("INNER_OBSERVE", flow)
+            if host in VXBUILD_INNER_HOSTS:
+                return _log("INNER", flow)
+            return _deny(flow, "inner: host not on allowlist")
         handler = HOST_HANDLERS.get(host)
         if handler is not None:
             return handler(flow)
