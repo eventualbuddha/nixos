@@ -105,11 +105,8 @@ in
       HostName ${guestAddr}
 
     # The vxbuild guest, on its own vmguard network (modules/vmguard-vxbuild.nix).
-    # No agent forwarding: nothing in there needs this machine's keys.
     Host vxbuild
       HostName 192.168.125.10
-      User vx
-      ForwardAgent no
   '';
 
   # virt-manager (libvirt/QEMU-KVM), for the vxdev and vxbuild guests. OVMF (UEFI guest firmware)
@@ -224,6 +221,22 @@ in
         "AF_INET6"
         "AF_UNIX"
       ];
+    };
+  };
+
+  # The same relay for vxbuild, on :2223.
+  systemd.sockets.vxbuild-ssh-forward = {
+    description = "Listen for SSH connections bound for the vxbuild guest";
+    wantedBy = [ "sockets.target" ];
+    socketConfig.ListenStream = "2223";
+  };
+
+  systemd.services.vxbuild-ssh-forward = {
+    description = "Relay :2223 to the vxbuild guest's sshd";
+    requires = [ "vxbuild-ssh-forward.socket" ];
+    after = [ "vxbuild-ssh-forward.socket" ];
+    serviceConfig = config.systemd.services.vx-ssh-forward.serviceConfig // {
+      ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd 192.168.125.10:22";
     };
   };
 

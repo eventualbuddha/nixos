@@ -70,6 +70,11 @@ in
     Host vxdev vx
       HostName 100.79.161.93
       Port 2222
+
+    # vxbuild through work's other relay.
+    Host vxbuild
+      HostName 100.79.161.93
+      Port 2223
   '';
 
   # The root partition is LUKS2, unlocked with a passphrase typed at boot. This

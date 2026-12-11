@@ -283,6 +283,12 @@ in
         ControlMaster no
         ControlPath ~/.ssh/cm-%r@%h:%p
 
+      # The vxbuild VM, also on work; each host supplies HostName. No agent
+      # forwarding: nothing in there needs this machine's keys.
+      Host vxbuild
+        User vx
+        ForwardAgent no
+
       # work itself, over Tailscale. `vxdev` no longer jumps through this -- it
       # goes to work's relay on port 2222 instead -- but this is still how to
       # reach work's own shell from judy or a phone.
