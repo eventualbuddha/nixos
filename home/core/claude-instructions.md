@@ -38,3 +38,7 @@ These are machine-wide preferences and apply in every repo.
 ## T3 Code browser
 
 - When opening an app in T3 Code's browser, resize your tab to the app's real screen size right away (`preview_resize` freeform), e.g. 1920×1200 for VotingWorks machines (VxCentralScan, VxAdmin), not the default 1280×800 fill.
+
+## VotingWorks build VMs (libvirt)
+
+- To run commands in or copy files to a VM built by vxsuite-build-system, use its `scripts/vm` (`sudo scripts/vm exec <vm> '<cmd>'`, `sudo scripts/vm cp ...`). It goes through the QEMU guest agent, so it works when the VM is offline or has no ssh. Don't hand-roll ssh, serial console or `virsh qemu-agent-command` access. Older checkouts (e.g. release tags) lack it; copy it from `main`.

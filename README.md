@@ -109,44 +109,44 @@ Authentication Key -- GitHub treats those as distinct roles). Every machine
 trusts every key in that list, which is what lets `git log --show-signature`
 verify commits made on the other machine.
 
-## Bootstrapping a new vxsuite VM
+## Setting up a new guest
 
-A fresh Debian 12 guest with nothing on it but a `vx` user becomes a working
-build VM with one command, run inside the guest:
+Guests are Debian 12 with a `vx` user that has passwordless sudo. `P` below is
+the guest's proxy (`http://192.168.124.1:8080` for vxdev,
+`http://192.168.125.1:8080` for vxbuild) and the CA is that instance's
+`mitmproxy-ca-cert.pem` from `/var/lib/vmguard*` on work, copied in out of band
+(never through the proxy). For vxdev, `~/vx/guest-setup.sh` on work does steps 1-3.
 
-```
-curl -fsSL https://raw.githubusercontent.com/eventualbuddha/nixos/main/bootstrap-vm.sh | bash
-```
+1. **CA:** into `/usr/local/share/ca-certificates/<name>.crt`, then `update-ca-certificates`.
+2. **Proxy for everything:** `/etc/profile.d/vmguard.sh` exporting `http(s)_proxy`,
+   `HTTP(S)_PROXY`, `no_proxy`/`NO_PROXY` and `GIT_TERMINAL_PROMPT=0`; the same
+   proxy variables plus `PIP_CERT` and `REQUESTS_CA_BUNDLE`
+   (`/etc/ssl/certs/ca-certificates.crt`) in `/etc/environment`, since services and
+   non-login shells skip profile.d; and `Defaults env_keep += "<those names>"` in
+   `/etc/sudoers.d/50-vmguard-env`, because sudo strips them otherwise.
+3. **apt:** `Acquire::http::Proxy` and `Acquire::https::Proxy` set to `P` in
+   `/etc/apt/apt.conf.d/00-vmguard-proxy`.
+4. **Nix:** `curl -fsSL https://nixos.org/nix/install | sh -s -- --daemon --no-channel-add`
+   (needs `xz-utils`). Then a drop-in at
+   `/etc/systemd/system/nix-daemon.service.d/override.conf` setting the proxy
+   variables and `NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`: the daemon
+   does all substituter traffic and inherits nothing from the shell. Add
+   `trusted-users = root vx` to `/etc/nix/nix.conf` so `vm-deploy` can copy paths
+   in, and restart `nix-daemon`.
+5. **TPM signing key** (if the guest has a vTPM): `vx` in the `tss` group and
+   `KERNEL=="tpmrm[0-9]*", GROUP="tss", MODE="0660"` in
+   `/etc/udev/rules.d/60-tpmrm.rules`; then `ssh-tpm-keygen` and add the public
+   key to `home/core/signing-keys.nix`.
+6. **On work:** a `Host` entry in `hosts/work/configuration.nix`, a
+   `homeConfigurations."vx@<guest>"` in `flake.nix` and a case in `vm-deploy`
+   (`modules/nixos-deploy.nix`); get that onto main and run `vm-deploy <guest>`.
+   The first activation renames the stock `/etc/skel` dotfiles to `*.pre-hm`.
+7. **By hand:** `claude /login`, and clone vxsuite into `~/code/vxsuite`.
 
-`bootstrap-vm.sh` does the eight things that are otherwise hand-work: passwordless
-sudo, apt prerequisites, the multi-user nix install, flakes, the nix-daemon proxy
-drop-in, cloning this repo, and activating `homeConfigurations."vx@vxdev"`. It is
-idempotent -- re-running it on a configured box changes nothing -- and `CHECK=1`
-prints what each step would do without touching anything.
-
-Two things about it are worth knowing before you use it.
-
-**Where it goes in the vmguard order.** Run it only after the guest has vmguard's
-MITM CA and proxy environment -- without those there is no egress at all and every
-fetch hangs. Either side of moving the guest onto the isolated network is fine.
-Everything it fetches is allowlisted read-only: the four nixos.org hosts (NOTES
-46), `deb.debian.org` and `security.debian.org` for apt, and `github.com` for the
-clone. The script checks reachability before running the nix installer, so a
-too-early run fails with a reason rather than as a download timeout.
-
-**The nix-daemon proxy drop-in.** On a multi-user install the *daemon* does all
-substituter traffic, and systemd units inherit nothing from the shell -- so behind
-vmguard, every user-side proxy variable can be perfectly correct and nix still
-cannot reach the binary cache. `/etc/systemd/system/nix-daemon.service.d/override.conf`
-is what fixes it. The existing VM has had that file since its own setup, written
-by hand and recorded nowhere; the script is now where it lives.
-
-What the script deliberately does **not** do is the vmguard guest side -- the MITM
-CA into the trust store, `/etc/profile.d/vmguard.sh`, the apt proxy config. That is
-`guest-setup.sh`, which lives on `work` outside this repo because it needs the CA,
-and that key does not belong here. The script detects whether it has run and
-adapts. Still by hand afterwards: `claude /login`, moving the guest's NIC onto the
-isolated network, and cloning vxsuite into `~/code/vxsuite`.
+Nested VMs built with vxsuite-build-system's online phase also need the proxy in
+their preseed and `/etc/environment`, plus `ELECTRON_GET_USE_PROXY=1` and
+`GLOBAL_AGENT_HTTP(S)_PROXY`, which Electron's downloader reads instead
+(vxbuild's `~/code/vxsuite-build-system/playbooks/virtmanager/templates/egress-preseed.cfg.j2`).
 
 ## Guest configs are pushed, not pulled
 
