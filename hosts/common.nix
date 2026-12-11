@@ -87,6 +87,11 @@ in
   services.gnome.gcr-ssh-agent.enable = false;
   programs.ssh.startAgent = true;
 
+  # GNOME's file indexer. Crawling ~ (worktrees, node_modules) takes every
+  # inotify watch the user has, which breaks systemd path units and file
+  # watchers; Nautilus falls back to filename search without it.
+  services.gnome.localsearch.enable = false;
+
   # niri, the primary session. This also wires up desktop portals/polkit
   # and registers a Wayland session entry that GDM will list.
   #
