@@ -38,6 +38,14 @@ from mitmproxy import http
 # mitmproxy 12 removed ctx.log; use the stdlib logging module instead.
 log = logging.getLogger("vmguard")
 
+# Which guest this instance gates (NOTES 73). "vxsuite" is the policy this file describes;
+# "vxbuild" keeps only GitHub, writes only to votingworks, and its own read-only list. With
+# VMGUARD_OBSERVE=1, a vxbuild instance also lets any other GET/HEAD through, logged as OBSERVE,
+# so one real build can show which hosts belong in that list.
+PROFILE = os.environ.get("VMGUARD_PROFILE", "vxsuite")
+assert PROFILE in ("vxsuite", "vxbuild"), f"unknown VMGUARD_PROFILE {PROFILE!r}"
+OBSERVE = PROFILE == "vxbuild" and os.environ.get("VMGUARD_OBSERVE") == "1"
+
 # Non-mutating HTTP methods. Used as the read/write line by every rule in the file, GitHub or
 # not, so "read" means the same thing everywhere.
 API_READ_METHODS = {"GET", "HEAD"}
@@ -66,7 +74,8 @@ def _deny(flow, reason, **extra):
 
 # ---- 2. GitHub policy ------------------------------------------------------------------
 
-WRITE_ORGS = {"votingworks", "eventualbuddha"}      # compared lower-cased
+WRITE_ORGS = ({"votingworks"} if PROFILE == "vxbuild"
+              else {"votingworks", "eventualbuddha"})  # compared lower-cased
 PAT  = os.environ["GH_PAT"]                          # host-side only
 AUTH = "Basic " + base64.b64encode(f"x-access-token:{PAT}".encode()).decode()
 
@@ -1554,6 +1563,16 @@ HOST_HANDLERS = {
     **{h: _handle_copilot for h in COPILOT_HOSTS},
 }
 
+# vxbuild's read-only hosts, from its observe run (NOTES 73). Empty until then.
+VXBUILD_READ_ONLY_HOSTS = set()
+
+if PROFILE == "vxbuild":
+    HOST_HANDLERS = {h: HOST_HANDLERS[h] for h in ("codeload.github.com", "api.github.com", "github.com")}
+    READ_ONLY_HOSTS = VXBUILD_READ_ONLY_HOSTS
+    READ_ONLY_HOST_PATTERNS = ()
+    READ_ONLY_POST_PATHS = {}
+    OPEN_HOSTS = set()
+
 # A host in two tiers would silently get whichever the dispatch checks first, quietly
 # downgrading (or upgrading) its policy — and with OPEN_HOSTS in the mix that could mean a
 # host being far more open than the list it appears in suggests. Catch it at import instead.
@@ -1579,6 +1598,8 @@ class EgressFilter:
             return _handle_open(flow)
         if _is_read_only_host(host):
             return _handle_read_only(flow)
+        if OBSERVE and flow.request.method in API_READ_METHODS:
+            return _log("OBSERVE", flow)
         return _deny(flow, "host not on allowlist")
 
 addons = [EgressFilter()]

@@ -23,6 +23,7 @@ in
     ./hardware-configuration.nix
     ../common.nix
     ../../modules/vmguard.nix
+    ../../modules/vmguard-vxbuild.nix
   ];
 
   networking.hostName = "work";
