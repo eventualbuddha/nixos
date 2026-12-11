@@ -689,6 +689,11 @@ READ_ONLY_HOSTS = {"api.mason-registry.dev", "downloads.claude.ai", "herdr.dev",
                    "objects.githubusercontent.com", "release-assets.githubusercontent.com",
                    # raw file / gist content (read-only; many `curl | sh` installers fetch here):
                    "raw.githubusercontent.com", "gist.githubusercontent.com",
+                   # issue/PR attachments: github.com/user-attachments/assets/<uuid> 302s to a
+                   # presigned URL on the S3 bucket; rendered markdown links the JWT-signed
+                   # private-user-images form directly. Both GitHub-owned, GET-only (NOTES 70).
+                   "github-production-user-asset-6210df.s3.amazonaws.com",
+                   "private-user-images.githubusercontent.com",
                    # language package registries (all GET-only; tarballs served from same hosts):
                    "registry.npmjs.org",                       # npm / pnpm / yarn
                    "pnpm.io",                                  # pnpm docs / self-install script

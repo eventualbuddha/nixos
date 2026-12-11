@@ -1945,6 +1945,14 @@ needs doing, and how to back everything out.
     - **Same day: the bootstrap was dropped** in favour of T3 Code installing and updating its
       own managed `agy` runtime. That installer reads the same manifest host and downloads from
       the same bucket, so the rules above are unchanged.
+70. **GitHub issue/PR attachments (2026-12-11, on request).** T3 couldn't fetch images or
+    videos attached to issues. `github.com/user-attachments/assets/<uuid>` passed and 302'd to a
+    presigned URL on `github-production-user-asset-6210df.s3.amazonaws.com`, which the deny log
+    showed as `host not on allowlist`. Rendered markdown links the JWT-signed
+    `private-user-images.githubusercontent.com` form instead, which was also closed. Both are
+    now read-only: GitHub-owned, GET/HEAD only, no credential injected (each URL carries its
+    own short-lived signature). Only that one bucket is open, not other `github-production-*`
+    buckets. Tests +7 (`ro/user_asset_*`, `ro/private_user_images*`).
 
 ## Running it: `Justfile` (RETIRED)
 

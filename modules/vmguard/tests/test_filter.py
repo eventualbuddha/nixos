@@ -648,6 +648,15 @@ check("ro/circle_app_sub",     gh("/api/v2/me", "GET", host="x.app.circleci.com"
 check("ro/circle_app_nocred",  hdrs("/api/v2/insights/github/votingworks/vxsuite/flaky-tests", "GET", "app.circleci.com"), {})
 check("ro/rustup_manifest",    gh("/rustup/release-stable.toml", "GET", host="static.rust-lang.org"), "allow")
 check("ro/rustup_post",        gh("/dist/x", "POST", host="static.rust-lang.org"), "deny")
+UA_S3 = "github-production-user-asset-6210df.s3.amazonaws.com"
+UA_PUI = "private-user-images.githubusercontent.com"
+check("ro/user_asset_s3",       gh("/1938/1-uuid.png?X-Amz-Signature=abc", "GET", host=UA_S3), "allow")
+check("ro/user_asset_s3_put",   gh("/1938/1-uuid.png", "PUT", host=UA_S3), "deny")
+check("ro/user_asset_s3_nocred", "authorization" in hdrs("/1938/1-uuid.png", "GET", UA_S3), False)
+check("ro/private_user_images", gh("/1938/1-uuid.png?jwt=abc", "GET", host=UA_PUI), "allow")
+check("ro/private_user_images_post", gh("/1938/1-uuid.png", "POST", host=UA_PUI), "deny")
+check("ro/private_user_images_nocred", "authorization" in hdrs("/1938/1-uuid.png", "GET", UA_PUI), False)
+check("ro/user_asset_other_bucket", gh("/x.png", "GET", host="github-production-repository-file-5c1aeb.s3.amazonaws.com"), "deny")
 check("ro/vxdesign_presigned", gh("/nh-qa/uuid/election-package.zip?X-Amz-Signature=abc", "GET", host="vxdesign-staging.s3.us-west-1.amazonaws.com"), "allow")
 check("ro/vxdesign_put",       gh("/nh-qa/uuid/x.zip", "PUT", host="vxdesign-staging.s3.us-west-1.amazonaws.com"), "deny")
 # exact hosts: the bare S3 endpoint and other buckets are NOT covered by the one bucket entry
