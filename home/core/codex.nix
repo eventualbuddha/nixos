@@ -19,9 +19,9 @@ in
   #
   # Unlike `claude install`, the nixpkgs build has no subcommand that lays down
   # the standalone install -- `codex update` only updates whatever is running --
-  # so this uses upstream's documented installer, the way home/moshi.nix does.
-  # Fetched to a file and run rather than piped into a shell, for the same
-  # reasons given there.
+  # so this uses upstream's documented installer. Fetched to a file and run
+  # rather than piped into a shell: activation should not execute a stream it
+  # cannot re-read, and a failed download leaves something on disk to inspect.
   #
   # The installer's environment is pinned down so that it does exactly one
   # thing:
@@ -35,7 +35,7 @@ in
   #     not silently move if upstream changes it.
   #   - Everything it shells out to comes from the store: activation's PATH is
   #     restricted, and a missing tool mid-run plus `|| true` would be a
-  #     near-silent no-op (the lesson recorded in home/moshi.nix).
+  #     near-silent no-op (a fresh machine once failed on missing tar, then awk).
   #
   # Guarded on the binary already existing so the steady state does no network
   # I/O, and `|| true` because activation aborts at its first failing step (see

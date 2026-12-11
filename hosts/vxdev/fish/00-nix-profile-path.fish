@@ -34,7 +34,7 @@ end
 # the hook above just did, in the other order.
 fish_add_path -gm $HOME/.nix-profile/bin
 
-# claude, agy and moshi live here -- the tools with no nixpkgs equivalent, plus
+# claude and agy live here -- the tools with no nixpkgs equivalent, plus
 # the self-updating claude install (see home/core/claude-code.nix). home-manager's
 # sessionPath also adds this, but only from config.fish, which is too late for
 # anything in conf.d to see it.

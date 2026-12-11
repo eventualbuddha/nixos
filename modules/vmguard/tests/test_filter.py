@@ -469,7 +469,9 @@ check("ro/meat_subdomain",    gh("/install.sh", "GET", host="cdn.meat.dev"), "de
 check("ro/golang_org_bare",   gh("/dl/", "GET", host="golang.org"), "deny")
 
 # ---- fully-open host: every method through, but still no credential and still logged ----
-OPEN = "api.getmoshi.app"
+# OPEN_HOSTS is empty since moshi went (NOTES 72); the tier is exercised with a stand-in host.
+OPEN = "open.example"
+gf.OPEN_HOSTS.add(OPEN)
 check("open/get",    gh("/",             "GET",    host=OPEN), "allow")
 check("open/post",   gh("/collect",      "POST",   host=OPEN), "allow")
 check("open/put",    gh("/x",            "PUT",    host=OPEN), "allow")
@@ -477,7 +479,7 @@ check("open/delete", gh("/x",            "DELETE", host=OPEN), "allow")
 check("open/patch",  gh("/x",            "PATCH",  host=OPEN), "allow")
 check("open/deep_path_qs", gh("/a/b/c?d=1", "POST", host=OPEN), "allow")
 # the host entry is exact — a neighbour is NOT covered
-check("open/neighbour_denied", gh("/", "POST", host="other-api.getmoshi.app"), "deny")
+check("open/neighbour_denied", gh("/", "POST", host="other.open.example"), "deny")
 # 100.54.242.68 was fully open from 2026-08-04 until it was removed on request (NOTES 33)
 check("open/retired_ip",       gh("/", "POST", host="100.54.242.68"), "deny")
 check("open/retired_ip_get",   gh("/", "GET",  host="100.54.242.68"), "deny")
@@ -617,7 +619,7 @@ check("ci/app_rerun_post",   gh(f"/api/v2/workflow/{WF}/rerun", "POST", host="ap
 check("ci/no_pat_on_circle", "authorization" in circle_hdrs(RERUN), False)
 check("ci/token_not_on_github", "circle-token" in hdrs("/votingworks/vxsuite", "GET", "github.com"), False)
 check("ci/token_not_on_api",    "circle-token" in hdrs("/repos/votingworks/vxsuite/pulls/1", "GET", "api.github.com"), False)
-check("ci/token_not_on_open",   "circle-token" in hdrs("/x", "POST", "api.getmoshi.app"), False)
+check("ci/token_not_on_open",   "circle-token" in hdrs("/x", "POST", OPEN), False)
 
 # ---- the three read-only hosts added 2026-08-05 ----
 check("ro/circle_artifact",    gh("/output/job/abc/artifacts/0/moon-task-logs/test/stderr.log", "GET", host="output.circle-artifacts.com"), "allow")
@@ -837,30 +839,10 @@ check("uv/docs_denied",      gh("/x", "GET", host="docs.astral.sh"), "deny")
 check("gb/posthog_denied",   gh("/batch", "POST", host="eu.i.posthog.com"), "deny")
 check("gb/openrouter_denied",gh("/api/v1/chat/completions", "POST", host="openrouter.ai"), "deny")
 
-# ---- moshi-hook install (NOTES 42): the four GETs of the install chain, and nothing else ----
-check("mo/install_sh",       gh("/install.sh", "GET", host="getmoshi.app"), "allow")
-check("mo/version_txt",      gh("/hook/latest/version.txt", "GET", host="cdn.getmoshi.app"), "allow")
-check("mo/tarball",          gh("/hook/v0.2.85/moshi-hook_Linux_x86_64.tar.gz", "GET", host="cdn.getmoshi.app"), "allow")
-check("mo/checksums",        gh("/hook/v0.2.85/checksums.txt", "GET", host="cdn.getmoshi.app"), "allow")
-check("mo/head",             gh("/install.sh", "HEAD", host="getmoshi.app"), "allow")
-check("mo/no_creds",         hdrs("/install.sh", "GET", "getmoshi.app"), {})
-check("mo/post_denied",      gh("/install.sh", "POST", host="getmoshi.app"), "deny")
-check("mo/cdn_post_denied",  gh("/hook/latest/version.txt", "POST", host="cdn.getmoshi.app"), "deny")
-# The DAEMON backend is in OPEN_HOSTS, not this tier (NOTES 42) — any method, since no
-# method-based rule could gate its WebSocket anyway (the upgrade is a GET, and the addon sees
-# nothing after the 101). The WS handshake is the shape that matters here.
-check("mo/api_ws",           gh("/api/v1/hosts/host_abc/connect", "GET", host="api.getmoshi.app"), "allow")
-check("mo/api_events_post",  gh("/api/v1/hosts/host_abc/events", "POST", host="api.getmoshi.app"), "allow")
-check("mo/api_usage_post",   gh("/api/v1/hosts/host_abc/usage", "POST", host="api.getmoshi.app"), "allow")
-check("mo/api_register",     gh("/api/v1/hosts/register", "POST", host="api.getmoshi.app"), "allow")
-check("mo/api_status_get",   gh("/api/v1/hosts/host_abc/status", "GET", host="api.getmoshi.app"), "allow")
-# open, but never credentialed — the PAT stays a GitHub-only secret (paired with the
-# github_does_get_creds assertion above so this can't quietly become vacuous)
-check("mo/api_no_creds",     hdrs("/api/v1/hosts/host_abc/events", "POST", "api.getmoshi.app"), {})
-# exact hosts, as always: the open entry is the api subdomain ONLY. The install hosts stay
-# read-only (their POST denies above), and neighbours ride nothing.
-check("mo/bare_denied",      gh("/x", "GET", host="moshi.app"), "deny")
-check("mo/api_neighbour",    gh("/x", "POST", host="ws.getmoshi.app"), "deny")
+# ---- moshi (NOTES 42) removed 2026-12-11 (NOTES 72): every one of its hosts is denied again ----
+for _h in ("getmoshi.app", "cdn.getmoshi.app", "i.getmoshi.app", "api.getmoshi.app"):
+    check(f"mo/{_h}_get_denied",  gh("/x", "GET",  host=_h), "deny")
+    check(f"mo/{_h}_post_denied", gh("/x", "POST", host=_h), "deny")
 
 # ---- two more Debian read-only mirrors (NOTES 44): ISO images + the US apt redirector ----
 # cdimage: the image, and the signed checksum files a verified download also fetches
@@ -1077,10 +1059,6 @@ check("ro48/claude_post",    gh("/api/organizations", "POST", host="claude.ai"),
 check("ro48/claude_no_creds", hdrs("/install.sh", "GET", "claude.ai"), {})
 # ...and its payload host was already open, which is why this is an entry point, not new reach
 check("ro48/claude_tarball", gh("/claude-code-dist/x.tar.gz", "GET", host="storage.googleapis.com"), "allow")
-# i.getmoshi.app is the read-only counterpart to api.getmoshi.app in OPEN_HOSTS
-check("ro48/moshi_img",      gh("/NZr521Lx", "GET", host="i.getmoshi.app"), "allow")
-check("ro48/moshi_img_post", gh("/NZr521Lx", "POST", host="i.getmoshi.app"), "deny")
-check("ro48/moshi_api_open", gh("/collect", "POST", host="api.getmoshi.app"), "allow")
 # doc sites, GET-only
 check("ro48/vitest_docs",    gh("/guide/mocking/modules", "GET", host="vitest.dev"), "allow")
 check("ro48/vitest_post",    gh("/guide/mocking/modules", "POST", host="vitest.dev"), "deny")

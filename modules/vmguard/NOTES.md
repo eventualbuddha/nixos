@@ -1965,6 +1965,12 @@ needs doing, and how to back everything out.
     `nixos-approve` on a host, and `nixos-deploy` refuses a tip without a YubiKey signature
     (modules/nixos-deploy.nix). Tests +27 (`prot/*`).
 
+72. **moshi removed (2026-12-11, on request).** T3 Code replaced it. `getmoshi.app`,
+    `cdn.getmoshi.app` and `i.getmoshi.app` left `READ_ONLY_HOSTS` and `api.getmoshi.app` left
+    `OPEN_HOSTS`, which is now empty; that last one closes the only inbound control channel and
+    the only unfiltered WebSocket in the policy (item 42). The `open/*` tests use a stand-in host;
+    `mo/*` now asserts all four hosts deny.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
