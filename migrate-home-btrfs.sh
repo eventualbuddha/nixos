@@ -111,13 +111,13 @@ step "Prerequisites from apt"
 
 # btrfs-progs is already here on this guest; rsync is not, and without this step
 # that surfaces in the copy step rather than in preflight. Both are cheap, and
-# deb.debian.org is allowlisted in the egress filter (see the header of
-# bootstrap-vm.sh), so this works on the isolated network too.
+# deb.debian.org is allowlisted in the egress filter, so this works on the
+# isolated network too.
 APT_OPTS=()
 if [ -r /etc/profile.d/vmguard.sh ]; then
-  # Same wrinkle bootstrap-vm.sh documents: sudo strips proxy env, and this
-  # script runs as root, so apt needs to be told about the proxy explicitly
-  # unless guest-setup.sh has already written it its own config.
+  # sudo strips proxy env, and this script runs as root, so apt needs to be
+  # told about the proxy explicitly unless guest-setup.sh has already written
+  # it its own config.
   # shellcheck disable=SC1091
   . /etc/profile.d/vmguard.sh
   if [ -n "${https_proxy:-}" ] && [ ! -r /etc/apt/apt.conf.d/00-vmguard-proxy ]; then

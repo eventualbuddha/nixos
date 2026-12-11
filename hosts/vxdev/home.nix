@@ -165,7 +165,7 @@ in
   # bucket as the vmguard guest side -- real configuration, recorded nowhere --
   # and emptying that bucket is most of why this file exists.
   #
-  # An activation step rather than a step in bootstrap-vm.sh, deliberately.
+  # An activation step rather than a one-time setup step, deliberately.
   # Bootstrap runs once; this is re-asserted on every switch, so a hand-edit or
   # a Debian package upgrade that restores a stock config gets undone rather
   # than quietly persisting.
