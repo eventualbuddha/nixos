@@ -87,6 +87,9 @@
     -- still syncs to the system clipboard despite the above.
     vim.opt.clipboard = ""
 
+    -- Format on save only (oxfmt/prettier via conform); no ESLint fix-all.
+    vim.g.lazyvim_eslint_auto_format = false
+
     vim.g.clipboard = {
       name = "OSC 52",
       copy = {
@@ -163,6 +166,70 @@
             }),
           },
         },
+      },
+    }
+  '';
+
+  # oxlint LSP: one server per repo, rooted at the outermost project-local
+  # `node_modules/.bin/oxlint`, which picks up nested per-package configs in a
+  # single process (each extra server costs several hundred MB). ESLint stays
+  # detached from any file oxlint covers, so the two never run side by side.
+  xdg.configFile."nvim/lua/plugins/oxlint.lua".text = ''
+    local markers = { "oxlint.config.ts", ".oxlintrc.json", ".oxlintrc.jsonc" }
+
+    local function oxlint_root(bufnr)
+      local config_dir = vim.fs.root(bufnr, markers)
+      if not config_dir then
+        return nil
+      end
+      local stop = vim.fs.root(config_dir, ".git")
+      local root
+      for dir in vim.fs.parents(vim.fs.joinpath(config_dir, "_")) do
+        if vim.uv.fs_stat(vim.fs.joinpath(dir, "node_modules", ".bin", "oxlint")) then
+          root = dir
+        end
+        if dir == stop then
+          break
+        end
+      end
+      return root
+    end
+
+    local eslint_root_dir
+    local function eslint_default_root_dir(bufnr, on_dir)
+      if not eslint_root_dir then
+        local file = vim.api.nvim_get_runtime_file("lsp/eslint.lua", false)[1]
+        eslint_root_dir = dofile(file).root_dir
+      end
+      eslint_root_dir(bufnr, on_dir)
+    end
+
+    return {
+      {
+        "neovim/nvim-lspconfig",
+        opts = function(_, opts)
+          opts.servers = opts.servers or {}
+          opts.servers.oxlint = {
+            mason = false,
+            root_dir = function(bufnr, on_dir)
+              local root = oxlint_root(bufnr)
+              if root then
+                on_dir(root)
+              end
+            end,
+            cmd = function(dispatchers, config)
+              local bin = vim.fs.joinpath(config.root_dir, "node_modules", ".bin", "oxlint")
+              return vim.lsp.rpc.start({ bin, "--lsp" }, dispatchers, { cwd = config.root_dir })
+            end,
+          }
+          if opts.servers.eslint then
+            opts.servers.eslint.root_dir = function(bufnr, on_dir)
+              if not oxlint_root(bufnr) then
+                eslint_default_root_dir(bufnr, on_dir)
+              end
+            end
+          end
+        end,
       },
     }
   '';
