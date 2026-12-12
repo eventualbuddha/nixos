@@ -66,6 +66,8 @@ let
   # generation per deploy.
   summerProfile = "/home/brian/.local/state/nix/profiles/summer";
   summerDb = "/home/brian/.local/state/summer/summer.db";
+  # Published builds of the macOS app, which it updates itself from.
+  summerUpdates = "/home/brian/.local/state/summer/updates";
 
   # Write a consistent copy of summer's database to stdout, while it serves.
   summer-backup = pkgs.writeShellApplication {
@@ -92,7 +94,7 @@ in
 
   # --- summer: https://summer.tail42107.ts.net -----------------------------
 
-  # The Rust server, serving the web app and its API from SQLite. Doesn't
+  # The Rust server, serving its API from SQLite. Doesn't
   # start until a deploy has created its profile.
   systemd.user.services.summer = {
     Unit = {
@@ -105,6 +107,7 @@ in
         "SUMMER_DB=${summerDb}"
         # Loopback only: the tailscale-summer sidecar is the way in.
         "SUMMER_BIND=127.0.0.1:3000"
+        "SUMMER_UPDATES_DIR=${summerUpdates}"
       ];
       StateDirectory = "summer";
       Restart = "on-failure";
@@ -222,6 +225,57 @@ in
         done
         echo "summer isn't answering on :3000 after the deploy" >&2
         exit 1
+      '';
+    })
+
+    # Publish a build of summer's macOS app, for the app to update itself
+    # from. summer's CI runs this for each green build on main, through a key
+    # in authorized_keys (configuration.nix) that can run nothing else; it
+    # sends a tar of `latest.json` and the `Summer-<build>.zip` it names. The
+    # app checks the zip's signature itself, so this only checks the two agree.
+    (pkgs.writeShellApplication {
+      name = "summer-publish-macos";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.findutils
+        pkgs.gnutar
+        pkgs.jq
+        pkgs.util-linux
+      ];
+      text = ''
+        dir="${summerUpdates}/macos"
+        mkdir -p "$dir"
+        exec 9>"$dir/.lock"
+        flock 9
+
+        incoming="$(mktemp -d "$dir/.incoming.XXXXXX")"
+        trap 'rm -rf "$incoming"' EXIT
+        head -c 1G | tar -x -C "$incoming" --no-same-owner --no-same-permissions
+
+        build="$(jq -er '.build | select(type == "number" and . == floor and . > 0)' "$incoming/latest.json")"
+        zip="Summer-$build.zip"
+        jq -e --arg zip "$zip" '.file == $zip' "$incoming/latest.json" >/dev/null
+        size="$(jq -er '.size' "$incoming/latest.json")"
+        if [[ "$(find "$incoming" -mindepth 1 -printf '%P %y\n' | sort)" != "$(printf 'latest.json f\n%s f' "$zip" | sort)" ]]; then
+          echo "expected only latest.json and $zip" >&2
+          exit 1
+        fi
+        if [[ "$(stat -c %s "$incoming/$zip")" != "$size" ]]; then
+          echo "$zip isn't the size latest.json gives" >&2
+          exit 1
+        fi
+        if [[ -f "$dir/latest.json" ]] && (( build <= $(jq -r '.build' "$dir/latest.json") )); then
+          echo "build $build isn't newer than the published one; leaving it"
+          exit 0
+        fi
+
+        # The zip goes first, so latest.json never names one that isn't there.
+        chmod 644 "$incoming/$zip" "$incoming/latest.json"
+        mv "$incoming/$zip" "$dir/$zip"
+        mv "$incoming/latest.json" "$dir/latest.json"
+        find "$dir" -maxdepth 1 -name 'Summer-*.zip' -printf '%T@ %p\n' |
+          sort -rn | tail -n +4 | cut -d' ' -f2- | xargs -r rm --
+        echo "published build $build"
       '';
     })
 

@@ -218,6 +218,9 @@ in
       # summer's CI desktop check (a Forgejo secret): it can only run
       # summer-check-desktop (home.nix), which builds the given commit's desktop app.
       ''restrict,command="/etc/profiles/per-user/brian/bin/summer-check-desktop" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINixqpXtRJD1wRVZS9cjOKwBmzJZnMgFbErU+nLw4JLA summer CI desktop check''
+      # summer's CI macOS job (a Forgejo secret): it can only run
+      # summer-publish-macos (home.nix), which publishes a build of the macOS app.
+      ''restrict,command="/etc/profiles/per-user/brian/bin/summer-publish-macos" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5rs4crDORYWZIoBvw7Y+8bZSj0KAvQal+IVf3BPo+9 summer CI macOS publish''
     ];
   };
 
