@@ -215,6 +215,9 @@ in
       # summer's CI deploy job (a Forgejo secret): it can only run summer-deploy
       # (home.nix), which deploys origin/main if it's still the given commit.
       ''restrict,command="/etc/profiles/per-user/brian/bin/summer-deploy" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBE+yilJQ8v8j62GZltF1w6s3RZxHD87uUL7k0SCQk0V summer CI deploy''
+      # summer's CI desktop check (a Forgejo secret): it can only run
+      # summer-check-desktop (home.nix), which builds the given commit's desktop app.
+      ''restrict,command="/etc/profiles/per-user/brian/bin/summer-check-desktop" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINixqpXtRJD1wRVZS9cjOKwBmzJZnMgFbErU+nLw4JLA summer CI desktop check''
     ];
   };
 

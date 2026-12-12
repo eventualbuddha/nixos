@@ -224,5 +224,47 @@ in
         exit 1
       '';
     })
+
+    # Build a commit of summer's desktop app (its flake's `desktop` package),
+    # to check it still builds. summer's CI runs this for changes that touch the
+    # package, through a key in authorized_keys (configuration.nix) that can run
+    # nothing else; it passes the commit as the ssh command. The commit may be
+    # on main or only a pull request's head, so it builds from a mirror that
+    # fetches both, not from ~/code/summer. Builds stay in the Nix store, so a
+    # run only rebuilds what changed.
+    (pkgs.writeShellApplication {
+      name = "summer-check-desktop";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.git
+        pkgs.nix
+        pkgs.openssh
+        pkgs.util-linux
+      ];
+      text = ''
+        sha="''${SSH_ORIGINAL_COMMAND:-''${1:-}}"
+        if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "usage: summer-check-desktop <full commit sha>" >&2
+          exit 2
+        fi
+
+        mirror="''${XDG_CACHE_HOME:-$HOME/.cache}/summer-check-desktop/summer.git"
+        mkdir -p "$(dirname "$mirror")"
+        exec 9>"$mirror.lock"
+        flock 9
+        if [[ ! -d "$mirror" ]]; then
+          git clone -q --bare ssh://git@code.tail42107.ts.net:2222/brian/summer.git "$mirror"
+        fi
+        git -C "$mirror" fetch -q --prune origin \
+          '+refs/heads/main:refs/heads/main' '+refs/pull/*/head:refs/pull/*/head'
+        if ! git -C "$mirror" cat-file -e "$sha^{commit}" 2>/dev/null; then
+          echo "$sha isn't on main or a pull request" >&2
+          exit 1
+        fi
+        flock -u 9
+
+        nix build --no-link --print-out-paths -L "git+file://$mirror?rev=$sha#desktop"
+      '';
+    })
   ];
 }
