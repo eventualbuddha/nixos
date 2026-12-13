@@ -1,6 +1,10 @@
 # Photos library -> readynas's restic REST server (hosts/readynas), as judy
 # does; backup's nightly NAS -> planb run then carries the repo offsite.
 #
+# The library lives on the external, encrypted `Photos` SSD (it outgrew the
+# internal disk), which unlocks from the login keychain. If it is unplugged or
+# still locked after a reboot, the run fails and healthchecks goes down.
+#
 # Secrets (root-only, NOT in the store / git; escrow both in 1Password):
 #   /var/root/restic/mini.repo  rest:http://mini:<password>@readynas:8000/mini/
 #                               (the `mini` entry in readynas's /data/restic/.htpasswd)
@@ -13,8 +17,7 @@
 { pkgs, ... }:
 
 let
-  user = "donovan";
-  library = "/Users/${user}/Pictures/Photos Library.photoslibrary";
+  library = "/Volumes/Photos/Photos Library.photoslibrary";
   wrapper = pkgs.runCommandCC "photos-backup" { } ''
     mkdir -p $out/bin
     $CC -O2 -Wall -Werror -o $out/bin/photos-backup ${./photos-backup.c}
