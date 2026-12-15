@@ -389,11 +389,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1790898281,
-        "narHash": "sha256-sNtppFNXFJOuUP1P/FMv6wtHlRnWk5b0RzlFvR3IUlU=",
+        "lastModified": 1797355385,
+        "narHash": "sha256-yiumM+X45Qc91SfmIMYrXlkHCock/DEbTDBJmFX6PAA=",
         "owner": "eventualbuddha",
         "repo": "virsh-usb",
-        "rev": "69b5d998a556ef737afed86214a1c627ac7a38db",
+        "rev": "b9f0af785a1790aa39adb869370e6d34a529a052",
         "type": "github"
       },
       "original": {
