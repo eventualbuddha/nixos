@@ -32,8 +32,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # The libvirt USB attach/detach CLI, consumed through its `homeModules.default`
-    # from home/libvirt.nix, on work only.
+    # The libvirt USB attach/detach CLI, on work only: its `homeModules.default`
+    # from home/libvirt.nix, and its `nixosModules.default` from hosts/work.
     virsh-usb = {
       url = "github:eventualbuddha/virsh-usb";
       inputs.nixpkgs.follows = "nixpkgs";

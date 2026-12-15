@@ -4,6 +4,7 @@
 
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -24,6 +25,9 @@ in
     ../common.nix
     ../../modules/vmguard.nix
     ../../modules/vmguard-vxbuild.nix
+    # Loads vhci-hcd and lets the libvirtd group attach virsh-usb's virtual USB
+    # devices to it. The CLI itself comes from home/libvirt.nix.
+    inputs.virsh-usb.nixosModules.default
   ];
 
   networking.hostName = "work";
