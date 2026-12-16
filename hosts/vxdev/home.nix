@@ -51,6 +51,8 @@ in
     inputs.proj.homeModules.default
     # The guest's t3code.service never updates itself either.
     ../../home/t3-update.nix
+    # vx-bundle-export/-import, which work's vx-bundle runs over ssh.
+    ../../home/vx-bundle-guest.nix
   ];
 
   home = {

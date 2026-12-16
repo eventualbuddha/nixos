@@ -117,7 +117,8 @@ the guest's proxy (`http://192.168.124.1:8080` for vxdev,
 `mitmproxy-ca-cert.pem` from `/var/lib/vmguard*` on work, copied in out of band
 (never through the proxy). For vxdev, `~/vx/guest-setup.sh` on work does steps 1-3.
 
-1. **CA:** into `/usr/local/share/ca-certificates/<name>.crt`, then `update-ca-certificates`.
+1. **CA (vxdev only; vxbuild's proxy never decrypts):** into
+   `/usr/local/share/ca-certificates/<name>.crt`, then `update-ca-certificates`.
 2. **Proxy for everything:** `/etc/profile.d/vmguard.sh` exporting `http(s)_proxy`,
    `HTTP(S)_PROXY`, `no_proxy`/`NO_PROXY` and `GIT_TERMINAL_PROMPT=0`; the same
    proxy variables plus `PIP_CERT` and `REQUESTS_CA_BUNDLE`
@@ -158,16 +159,35 @@ egress for it. `--unverified <flake>` pushes a local tree instead.
 ## vxbuild: the build VM behind its own proxy (work)
 
 `ssh vxbuild` (`192.168.125.10`, isolated network `vxbuild`). Its proxy is
-`vmguard-vxbuild`: GitHub only, writes only to votingworks, reads learnt from
-an observe run (`modules/vmguard/NOTES.md` 73). While observing:
+`vmguard-vxbuild`, which decrypts nothing and adds no credential: HTTPS is
+tunnelled to the hosts on its allowlist and plain HTTP is GET/HEAD only
+(`modules/vmguard/NOTES.md` 73, 78). Each tunnel is logged as `TUNNEL`. While
+observing:
 
 ```
 sudo jq -r 'select(.kind=="OBSERVE") | .host' /var/lib/vmguard-vxbuild/requests.log | sort | uniq -c | sort -rn
 ```
 
-Guest side, set up by hand like vxdev's: the CA in
-`/usr/local/share/ca-certificates/vmguard-vxbuild.crt`, `/etc/profile.d/vmguard.sh`,
+Guest side, set up by hand like vxdev's minus the CA: `/etc/profile.d/vmguard.sh`,
 the apt proxy, and the nix-daemon proxy drop-in, all naming `192.168.125.1:8080`.
+`gh` there is signed in with a fine-grained token that can only read public
+repos (`gh auth login --with-token`); T3 Code's PR views use it too.
+
+### Getting work out of vxbuild
+
+vxbuild can't push. Commit there, and work's `vx-bundle` timer (every minute,
+`home/vx-bundle.nix`) brings every branch with commits GitHub doesn't have to
+vxdev as `vxbuild/<branch>` in the same repo under `~/code`. Review and push
+from vxdev:
+
+```
+git log -p origin/main..vxbuild/<branch>
+git switch -c <branch> vxbuild/<branch> && git push -u origin <branch>
+```
+
+Commits arrive exactly as made, with vxbuild's TPM signature. `vx-bundle
+--force` resends now; `journalctl --user -u vx-bundle` shows what moved. The
+repos it covers are listed in `home/vx-bundle.nix`.
 
 ## VMGuard: the vxdev VM's egress proxy (work)
 
@@ -236,7 +256,8 @@ The policy is one file shared by the `vmguard` (vxdev) and `vmguard-vxbuild`
 instances, so one switch on work updates both.
 
 The tests are offline (they stub mitmproxy and mock the org resolver) and need a
-dummy `GH_PAT` only because the addon reads it at import. The last line confirms
+dummy `GH_PAT` only because the addon reads it at import. `tests/test_vxbuild.py`
+runs the same way and needs no `GH_PAT`. The last line confirms
 the running service picked up the new store path; compare it against
 `nix eval --raw '.#nixosConfigurations.<host>.config.systemd.services.vmguard-github.serviceConfig.ExecStart'`.
 
