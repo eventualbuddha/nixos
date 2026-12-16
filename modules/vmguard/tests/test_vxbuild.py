@@ -62,7 +62,7 @@ for observe in (False, True):
     check(f"{t}/circleci_gone", run(gf, "circleci.com", "/api/v2/me", "GET"), "deny" if not observe else "allow")
     check(f"{t}/copilot_post_gone", run(gf, "api.githubcopilot.com", "/chat/completions", "POST"), "deny")
     check(f"{t}/launchpad_post_gone", run(gf, "launch.moonrepo.app", "/moon/check_version", "POST"), "deny")
-    check(f"{t}/vxsuite_ro_host", run(gf, "registry.yarnpkg.com", "/react"), "allow" if observe else "deny")
+    check(f"{t}/vxsuite_ro_host", run(gf, "registry.npmjs.org.evil.com", "/react"), "allow" if observe else "deny")
     check(f"{t}/listed_npm", run(gf, "registry.npmjs.org", "/react"), "allow")
     check(f"{t}/listed_npm_put", run(gf, "registry.npmjs.org", "/react", "PUT"), "deny")
     check(f"{t}/unknown_get", run(gf, "example.org", "/"), "allow" if observe else "deny")

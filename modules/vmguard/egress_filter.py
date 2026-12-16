@@ -1580,6 +1580,10 @@ VXBUILD_READ_ONLY_HOSTS = {
     "static.rust-lang.org", "sh.rustup.rs", "www.rust-lang.org",
     "index.crates.io", "static.crates.io", "crates.io",
     "pypi.org", "files.pythonhosted.org",
+    "registry.yarnpkg.com", "get.pnpm.io", "index.rubygems.org", "snapshot.debian.org",
+    "votingworks-apt-snapshots.s3.us-west-2.amazonaws.com",
+    "cdn.playwright.dev", "playwright.download.prss.microsoft.com", "playwright.azureedge.net",
+    "storage.googleapis.com", "dl.google.com",                       # Chrome for Testing; Chrome
 }
 # cdimage.debian.org redirects ISO downloads to one of Debian's cdimage frontends.
 VXBUILD_READ_ONLY_HOST_PATTERNS = (re.compile(r"[a-z]+\.ftp\.acc\.umu\.se"),)

@@ -2011,6 +2011,10 @@ needs doing, and how to back everything out.
     `www.rust-lang.org`, `index.crates.io`, `static.crates.io`, `crates.io`, `pypi.org`,
     `files.pythonhosted.org`. These are MITM'd like the rest of the outer tier, so a client must
     trust vxbuild's proxy CA.
+    Then, from the same log: `registry.yarnpkg.com`, `get.pnpm.io`, `index.rubygems.org`,
+    `snapshot.debian.org`, the apt-snapshots S3 bucket, the three Playwright hosts,
+    `storage.googleapis.com` (Chrome for Testing, denied in real use) and `dl.google.com`.
+    `storage.googleapis.com` serves any public GCS bucket; it is read-only but broad.
 
 ## Running it: `Justfile` (RETIRED)
 
