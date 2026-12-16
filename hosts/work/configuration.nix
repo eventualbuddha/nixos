@@ -316,5 +316,9 @@ in
     ../../home/libvirt.nix
     # Keeps the T3 background service above current, unless agents are running.
     ../../home/t3-update.nix
+    # Publishes that service on the tailnet, for pairing without T3 Connect.
+    ../../home/t3-serve.nix
+    # `t3` on PATH for that service; the desktop app's own link does not run here.
+    ../../home/t3-cli.nix
   ];
 }
