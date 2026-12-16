@@ -2001,6 +2001,17 @@ needs doing, and how to back everything out.
     tunnelled, so the method can't be checked); vxbuild itself still can't reach them. vxdev's
     proxy still denies both: trusted builds belong on vxbuild.
 
+76. **Toolchain and package hosts for vxbuild itself (2026-12-15, on request).** Item 74's
+    observed build fetched packages only from inside the nested VMs (port 8081), so
+    `VXBUILD_READ_ONLY_HOSTS` held just what vxbuild needed to set itself up; work run on vxbuild
+    directly (npm, pip, rustup, cargo, apt against `http.us.debian.org`, the XLibre and OpenSSL
+    fetches) was denied on port 8080. Added for GET/HEAD: `http.us.debian.org`,
+    `xlibre-deb.github.io`, `www.openssl.org`, `www.freedesktop.org`, `nodejs.org`,
+    `registry.npmjs.org`, `objects.githubusercontent.com`, `static.rust-lang.org`, `sh.rustup.rs`,
+    `www.rust-lang.org`, `index.crates.io`, `static.crates.io`, `crates.io`, `pypi.org`,
+    `files.pythonhosted.org`. These are MITM'd like the rest of the outer tier, so a client must
+    trust vxbuild's proxy CA.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
