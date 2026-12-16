@@ -1586,6 +1586,7 @@ VXBUILD_INNER_HOSTS = {
     "cdn.playwright.dev", "playwright.download.prss.microsoft.com",
     "static.rust-lang.org", "index.crates.io", "static.crates.io",
     "pypi.org", "files.pythonhosted.org", "index.rubygems.org",
+    "xlibre-deb.github.io", "www.openssl.org",                       # XLibre apt repo; FIPS OpenSSL source
 }
 
 if PROFILE == "vxbuild":

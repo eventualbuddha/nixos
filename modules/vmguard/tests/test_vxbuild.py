@@ -77,7 +77,10 @@ for observe in (False, True):
     check(f"{t}/outer_connect_untouched", run(gf, "github.com", "", "CONNECT", port=OUTER, hook="http_connect"), "allow")
     check(f"{t}/inner_http_get", run(gf, "votingworks-apt-snapshots.s3.us-west-2.amazonaws.com", "/x", port=INNER), "allow")
     check(f"{t}/inner_http_unlisted", run(gf, "example.org", "/x", port=INNER), "allow" if observe else "deny")
-    check(f"{t}/inner_http_post", run(gf, "example.com", "/x", "POST", port=INNER), "deny")
+    for h in ("xlibre-deb.github.io", "www.openssl.org"):
+        check(f"{t}/inner_connect_{h}", run(gf, h, "", "CONNECT", port=INNER, hook="http_connect"), "allow")
+        check(f"{t}/outer_{h}", run(gf, h, "/"), "allow" if observe else "deny")
+    check(f"{t}/inner_http_post",run(gf, "example.com", "/x", "POST", port=INNER), "deny")
     ch = types.SimpleNamespace(context=types.SimpleNamespace(client=types.SimpleNamespace(sockname=INNER)), ignore_connection=False)
     gf.EgressFilter().tls_clienthello(ch)
     check(f"{t}/inner_tls_passthrough", ch.ignore_connection, True)
