@@ -252,7 +252,7 @@ def gh(path, method="GET", host="github.com"):
     for kv in (qs.split("&") if qs else []):
         k, _, v = kv.partition("="); query[k] = v
     flow = types.SimpleNamespace(request=types.SimpleNamespace(
-        pretty_host=host, method=method, path=path,
+        pretty_host=host, host=host, method=method, path=path,
         path_components=[c for c in base.split("/") if c], query=query, headers={}))
     flow.response = None
     gf.EgressFilter().request(flow)
@@ -487,7 +487,7 @@ check("open/retired_ip_get",   gh("/", "GET",  host="100.54.242.68"), "deny")
 # THE credential guarantee: the GitHub PAT must never be sent to a non-GitHub destination.
 def hdrs(path, method, host):
     flow = types.SimpleNamespace(request=types.SimpleNamespace(
-        pretty_host=host, method=method, path=path,
+        pretty_host=host, host=host, method=method, path=path,
         path_components=[c for c in path.split("?")[0].split("/") if c], query={}, headers={}))
     flow.response = None
     gf.EgressFilter().request(flow)
@@ -520,7 +520,7 @@ def _circle_flow(path, method, body, project, status, token):
     saved, gf.CIRCLE_TOKEN = gf.CIRCLE_TOKEN, token
     try:
         flow = types.SimpleNamespace(request=types.SimpleNamespace(
-            pretty_host=CIRCLE, method=method, path=path,
+            pretty_host=CIRCLE, host=CIRCLE, method=method, path=path,
             path_components=[c for c in path.split("?")[0].split("/") if c],
             query={}, headers={}, get_text=lambda: body))
         flow.response = None
@@ -1189,7 +1189,7 @@ def cop(path, method="GET", host=CP_IND, auth=None, token="dummy-copilot-token")
     try:
         headers = {} if auth is None else {"authorization": auth}
         flow = types.SimpleNamespace(request=types.SimpleNamespace(
-            pretty_host=host, method=method, path=path,
+            pretty_host=host, host=host, method=method, path=path,
             path_components=[c for c in path.split("?")[0].split("/") if c],
             query={}, headers=headers))
         flow.response = None
@@ -1278,7 +1278,7 @@ def push(repo, refs, raw=None):
         pkt(f"{Z} {A} {r}".encode() + (b"\0report-status side-band-64k\n" if i == 0 else b"\n"))
         for i, r in enumerate(refs)) + b"0000PACK..."
     flow = types.SimpleNamespace(request=types.SimpleNamespace(
-        pretty_host="github.com", method="POST", path=f"/{repo}/git-receive-pack",
+        pretty_host="github.com", host="github.com", method="POST", path=f"/{repo}/git-receive-pack",
         path_components=repo.split("/") + ["git-receive-pack"], query={}, headers={},
         get_content=lambda: body))
     flow.response = None
@@ -1315,6 +1315,20 @@ check("prot/gql_lookup_fails",   decide(MERGE_Q, {"i": {"pullRequestId": "PR_n"}
 check("prot/gql_vw_no_lookup",   decide(MERGE_Q, {"i": {"pullRequestId": "PR_1"}}, {"votingworks"}), "mutation-ok")
 gf._resolve_repos = lambda ids: {"eventualbuddha/scratch"}
 check("prot/gql_merge_other",    decide(MERGE_Q, {"i": {"pullRequestId": "PR_s"}}, {"eventualbuddha"}), "mutation-ok")
+
+# ---- Host header must name the real destination (NOTES 77) ----
+def spoof(dest, host_header, path="/user", method="GET"):
+    flow = types.SimpleNamespace(request=types.SimpleNamespace(
+        pretty_host=host_header, host=dest, method=method, path=path,
+        path_components=[c for c in path.split("?")[0].split("/") if c], query={}, headers={}))
+    flow.response = None
+    gf.EgressFilter().request(flow)
+    return ("deny" if flow.response is not None else "allow"), "authorization" in flow.request.headers
+check("spoof/pat_to_evil",       spoof("evil.example", "api.github.com"), ("deny", False))
+check("spoof/git_to_evil",       spoof("evil.example", "github.com", "/votingworks/vxsuite/info/refs?service=git-upload-pack"), ("deny", False))
+check("spoof/readonly_to_evil",  spoof("evil.example", "registry.npmjs.org", "/react"), ("deny", False))
+check("spoof/open_to_evil",      spoof("evil.example", next(iter(gf.OPEN_HOSTS)), "/x", "POST") if gf.OPEN_HOSTS else ("deny", False), ("deny", False))
+check("spoof/case_only",         spoof("API.GitHub.com", "api.github.com"), ("allow", True))
 
 
 print(f"\n{'ALL PASS' if _fails == 0 else str(_fails) + ' FAILED'}")

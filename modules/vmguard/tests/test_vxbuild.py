@@ -35,7 +35,7 @@ os.environ["VMGUARD_INNER_PORT"] = "8081"
 def run(gf, host, path, method="GET", body=b"", port=OUTER, hook="request"):
     base = path.split("?")[0]
     flow = types.SimpleNamespace(request=types.SimpleNamespace(
-        pretty_host=host, method=method, path=path, path_components=[c for c in base.split("/") if c],
+        pretty_host=host, host=host, method=method, path=path, path_components=[c for c in base.split("/") if c],
         query={}, headers={}, get_content=lambda: body), client_conn=types.SimpleNamespace(sockname=port))
     flow.response = None
     if hook == "http_connect":
@@ -90,7 +90,7 @@ for observe in (False, True):
     gf.EgressFilter().tls_clienthello(co)
     check(f"{t}/outer_tls_bumped", co.ignore_connection, False)
     hdrs = {}
-    f = types.SimpleNamespace(request=types.SimpleNamespace(pretty_host="github.com", method="GET", path="/votingworks/vxsuite",
+    f = types.SimpleNamespace(request=types.SimpleNamespace(pretty_host="github.com", host="github.com", method="GET", path="/votingworks/vxsuite",
         path_components=["votingworks", "vxsuite"], query={}, headers=hdrs), client_conn=types.SimpleNamespace(sockname=INNER), response=None)
     gf.EgressFilter().request(f)
     check(f"{t}/inner_github_no_pat", "authorization" in hdrs, False)

@@ -2016,6 +2016,16 @@ needs doing, and how to back everything out.
     `storage.googleapis.com` (Chrome for Testing, denied in real use) and `dl.google.com`.
     `storage.googleapis.com` serves any public GCS bucket; it is read-only but broad.
 
+77. **The Host header must name the real destination (2026-12-15).** Every rule keyed on
+    `pretty_host`, which mitmproxy takes from the Host header, but it connects to `request.host`:
+    the CONNECT target, or the host in an absolute-form URL. A guest could CONNECT to any host and
+    send `Host: api.github.com`, and the addon would inject `GH_PAT` and forward it there, logged
+    as an ordinary `APIREAD`. Reproduced against mitmdump 12.3.1 with a local sink, through a
+    CONNECT tunnel and with plain absolute-form HTTP; the same trick passed any allowlist tier
+    (read-only, open) to an unlisted host. `request()` now denies any request whose Host header
+    differs from `request.host`, before any rule runs. The deny log records the real destination.
+    Past logs can't show whether this was ever used, since they record only the Host header.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
