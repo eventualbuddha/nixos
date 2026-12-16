@@ -187,7 +187,7 @@ git switch -c <branch> vxbuild/<branch> && git push -u origin <branch>
 
 Commits arrive exactly as made, with vxbuild's TPM signature. `vx-bundle
 --force` resends now; `journalctl --user -u vx-bundle` shows what moved. The
-repos it covers are listed in `home/vx-bundle.nix`.
+repos it covers are every clone under `~/code` on vxbuild that vxdev also has.
 
 The import also adds a `vxbuild` remote to the vxdev repo so tools list those
 branches. Its URL never resolves, so `git fetch vxbuild` and `git pull` on a

@@ -9,15 +9,16 @@
 # nothing vxdev prints is sent to vxbuild. Branch names never reach a command
 # line; the import takes every branch in the bundle by refspec.
 #
+# It covers every clone under ~/code on vxbuild that vxdev also has a clone of
+# by the same name. Whether vxdev has one only decides which repos this side
+# asks vxbuild for; vxdev's output still never reaches vxbuild.
+#
 # A user timer runs it every minute. It sends only when vxbuild's branches or
 # origin/* have moved since the last send, and skips quietly while either
 # guest is shut off. `vx-bundle --force [REPO...]` resends regardless.
 { pkgs, ... }:
 
 let
-  # Under ~/code on both guests.
-  repos = [ "vxsuite-build-system" ];
-
   vx-bundle = pkgs.writeShellApplication {
     name = "vx-bundle";
     runtimeInputs = [ pkgs.coreutils ];
@@ -43,9 +44,6 @@ let
         force=1
         shift
       fi
-      if [ $# -eq 0 ]; then
-        set -- ${toString repos}
-      fi
 
       for guest in vxbuild vxdev; do
         if ! running "$guest"; then
@@ -54,8 +52,19 @@ let
         fi
       done
 
+      named=$#
+      if [ $# -eq 0 ]; then
+        list=$(ssh vxbuild .nix-profile/bin/vx-bundle-export --list) || {
+          echo "could not list repos on vxbuild" >&2
+          exit 1
+        }
+        mapfile -t found <<<"$list"
+        set -- "''${found[@]}"
+      fi
+
       status=0
       for repo in "$@"; do
+        [ -n "$repo" ] || continue
         if ! [[ $repo =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
           echo "bad repo name: $repo" >&2
           status=1
@@ -71,6 +80,19 @@ let
         fi
         fingerprint=$(printf '%s' "$refs" | sha256sum | cut -d' ' -f1)
         if [ -z "$force" ] && [ "$(cat "$state/$repo" 2>/dev/null || true)" = "$fingerprint" ]; then
+          continue
+        fi
+
+        rc=0
+        ssh vxdev .nix-profile/bin/vx-bundle-import "$repo" --check || rc=$?
+        if [ "$rc" -eq 3 ]; then
+          if [ "$named" -gt 0 ]; then
+            echo "$repo: no clone on vxdev; skipped"
+          fi
+          continue
+        elif [ "$rc" -ne 0 ]; then
+          echo "$repo: could not check for a clone on vxdev (exit $rc)" >&2
+          status=1
           continue
         fi
 

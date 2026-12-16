@@ -14,14 +14,23 @@ let
       echo "bad repo name: $repo" >&2
       exit 2
     fi
-    cd "$HOME/code/$repo"
   '';
 
   exportCmd = pkgs.writeShellApplication {
     name = "vx-bundle-export";
     runtimeInputs = [ pkgs.git ];
     text = ''
+      # --list: the clones under ~/code, one per line.
+      if [ "''${1:-}" = --list ]; then
+        for d in "$HOME"/code/*/; do
+          if [ -e "$d.git" ]; then
+            basename "$d"
+          fi
+        done
+        exit 0
+      fi
       ${checkRepo}
+      cd "$HOME/code/$repo"
       # --refs: what the host compares between runs to decide whether to send.
       if [ "''${2:-}" = --refs ]; then
         exec git for-each-ref --format='%(objectname) %(refname)' refs/heads refs/remotes/origin
@@ -44,6 +53,12 @@ let
     ];
     text = ''
       ${checkRepo}
+      # --check: exit 3 when there is no clone of REPO here.
+      if [ "''${2:-}" = --check ]; then
+        [ -e "$HOME/code/$repo/.git" ] || exit 3
+        exit 0
+      fi
+      cd "$HOME/code/$repo"
       max=$((2 * 1024 * 1024 * 1024))
       f=$(mktemp --tmpdir vx-bundle.XXXXXX)
       trap 'rm -f "$f"' EXIT
