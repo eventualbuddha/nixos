@@ -2025,6 +2025,12 @@ needs doing, and how to back everything out.
     (read-only, open) to an unlisted host. `request()` now denies any request whose Host header
     differs from `request.host`, before any rule runs. The deny log records the real destination.
     Past logs can't show whether this was ever used, since they record only the Host header.
+78. **Copilot Business host (2026-12-16).** Since 2026-12-10 08:42 `/copilot_internal/user` has
+    sent the CLI to `api.business.githubcopilot.com`, presumably because the account now has an
+    org (Business) seat, so every Copilot call was denied ("Failed to load models: 403"). That host
+    joins `COPILOT_HOSTS` with the same token swap. The `/agents` write deny now applies to all
+    three Copilot hosts, not just `api.githubcopilot.com`. `exp.*` and `telemetry.*` stay denied.
+    Prompts now go through the org's Copilot account and policies.
 
 ## Running it: `Justfile` (RETIRED)
 

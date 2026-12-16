@@ -1227,8 +1227,19 @@ check("cp65/other_api_main_pat",  cop("/user", host="api.github.com")[1], {"auth
 # left denied
 check("cp65/telemetry_shut",      cop("/telemetry", "POST", host="copilot-telemetry.githubusercontent.com")[0], "deny")
 check("cp65/proxy_shut",          cop("/", host="copilot-proxy.githubusercontent.com")[0], "deny")
-check("cp65/business_shut",       cop("/models", host="api.business.githubcopilot.com")[0], "deny")
 check("cp65/device_login_shut",   cop("/login/device/code", "POST", host="github.com")[0], "deny")
+# api.business.githubcopilot.com for an org seat (NOTES 78): same as the other inference hosts
+CP_BIZ = "api.business.githubcopilot.com"
+check("cp78/biz_models",          cop("/models", host=CP_BIZ)[0], "allow")
+check("cp78/biz_chat_post",       cop("/chat/completions", "POST", host=CP_BIZ)[0], "allow")
+check("cp78/biz_mcp_post",        cop("/mcp/readonly", "POST", host=CP_BIZ)[0], "allow")
+check("cp78/biz_swap",            cop("/models", host=CP_BIZ, auth=f"Bearer {PH}")[1], {"authorization": "Bearer dummy-copilot-token"})
+check("cp78/biz_agents_read",     cop("/agents/swe/internal/memory/v0/enabled", host=CP_BIZ)[0], "allow")
+check("cp78/biz_agent_job_post",  cop("/agents/swe/v1/jobs/torvalds/linux", "POST", host=CP_BIZ)[0], "deny")
+check("cp78/ind_agent_job_post",  cop("/agents/swe/v1/jobs/torvalds/linux", "POST")[0], "deny")
+check("cp78/biz_no_token",        cop("/models", host=CP_BIZ, token=None)[0], "deny")
+check("cp78/biz_telemetry_shut",  cop("/telemetry", "POST", host="telemetry.business.githubcopilot.com")[0], "deny")
+check("cp78/biz_exp_shut",        cop("/api/v1/assignments", "POST", host="exp.business.githubcopilot.com")[0], "deny")
 # ---- doc.rust-lang.org, www.githubstatus.com, plugins.dprint.dev (NOTES 66): read-only ----
 check("ro66/rustdoc_get",         gh("/stable/cargo/reference/resolver.html", "GET", host="doc.rust-lang.org"), "allow")
 check("ro66/rustdoc_post",        gh("/", "POST", host="doc.rust-lang.org"), "deny")

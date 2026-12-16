@@ -1336,24 +1336,24 @@ def _circle_org(project_slug):
 # have minted via /copilot_internal/v2/token (itself only reachable with COPILOT_TOKEN).
 #
 #   api.individual.githubcopilot.com  inference (personal plan): every method, token swapped in.
-#   api.githubcopilot.com             the same, EXCEPT any write under /agents. That is the
-#                                     cloud coding agent's job API, which opens PRs on GitHub's
-#                                     side and would get round the WRITE_ORGS gate entirely.
-#                                     Its reads (/agents, /agents/sessions, /agents/swe/models)
-#                                     stay allowed.
+#   api.githubcopilot.com             the same.
+#   api.business.githubcopilot.com    the same, for an org (Business) seat (NOTES 78).
+#   On all three, no write under /agents. That is the cloud coding agent's job API, which opens
+#   PRs on GitHub's side and would get round the WRITE_ORGS gate entirely. Its reads (/agents,
+#   /agents/sessions, /agents/swe/models) stay allowed.
 #   api.github.com /copilot_internal/ GET/HEAD get COPILOT_TOKEN instead of GH_PAT (token
 #                                     exchange, user/seat info, org custom instructions).
 #
 # Deliberately left denied: copilot-telemetry.githubusercontent.com, copilot-proxy.
-# githubusercontent.com, api.business.githubcopilot.com (no org seat), main.vscode-cdn.net.
+# githubusercontent.com, {exp,telemetry}.{individual,business}.githubcopilot.com, main.vscode-cdn.net.
 #
 # Exfil accounting: the request bodies here are not inspected, so this is an uninspected-content
 # channel to GitHub's Copilot service, like api.anthropic.com and the OpenAI hosts. What the
 # bump buys over a tunnel is the per-request log line and the /agents write deny.
 COPILOT_TOKEN = os.environ.get("COPILOT_TOKEN")  # host-side only; unset -> Copilot denied
 COPILOT_PLACEHOLDER = "github_pat_vmguard_placeholder_swapped_in_host_side"
-COPILOT_HOSTS = {"api.individual.githubcopilot.com", "api.githubcopilot.com"}
-COPILOT_AGENT_HOST = "api.githubcopilot.com"
+COPILOT_HOSTS = {"api.individual.githubcopilot.com", "api.githubcopilot.com",
+                 "api.business.githubcopilot.com"}
 
 # ---- 4. handlers + dispatch ------------------------------------------------------------
 
@@ -1524,8 +1524,7 @@ def _handle_copilot(flow):
         # down. Fill COPILOT_TOKEN in /etc/vmguard/secrets.env, then restart.
         return _deny(flow, "copilot: no COPILOT_TOKEN configured host-side")
     path_only = flow.request.path.split("?", 1)[0]
-    if (flow.request.pretty_host == COPILOT_AGENT_HOST
-            and flow.request.method not in API_READ_METHODS
+    if (flow.request.method not in API_READ_METHODS
             and (path_only == "/agents" or path_only.startswith("/agents/"))):
         return _deny(flow, "copilot: coding-agent write denied", op="write")
     auth = flow.request.headers.get("authorization", "")
