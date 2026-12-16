@@ -318,6 +318,8 @@ in
     ../../home/t3-update.nix
     # Publishes that service on the tailnet, for pairing without T3 Connect.
     ../../home/t3-serve.nix
+    # Brings vxbuild's branches to vxdev as vxbuild/*.
+    ../../home/vx-bundle.nix
     # `t3` on PATH for that service; the desktop app's own link does not run here.
     ../../home/t3-cli.nix
   ];

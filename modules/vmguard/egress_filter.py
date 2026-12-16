@@ -38,10 +38,11 @@ from mitmproxy import http
 # mitmproxy 12 removed ctx.log; use the stdlib logging module instead.
 log = logging.getLogger("vmguard")
 
-# Which guest this instance gates (NOTES 73). "vxdev" is the policy this file describes;
-# "vxbuild" keeps only GitHub, writes only to votingworks, and its own read-only list. With
-# VMGUARD_OBSERVE=1, a vxbuild instance also lets any other GET/HEAD through, logged as OBSERVE,
-# so one real build can show which hosts belong in that list.
+# Which guest this instance gates (NOTES 73). "vxdev" is the policy this file describes.
+# "vxbuild" holds no credential and is never TLS-bumped: HTTPS is tunnelled and gated by host
+# at CONNECT, plain HTTP by host and GET/HEAD (NOTES 79). With VMGUARD_OBSERVE=1, a vxbuild
+# instance also lets any other host through, logged as OBSERVE, so one real build can show which
+# hosts belong in its lists.
 PROFILE = os.environ.get("VMGUARD_PROFILE", "vxdev")
 assert PROFILE in ("vxdev", "vxbuild"), f"unknown VMGUARD_PROFILE {PROFILE!r}"
 OBSERVE = PROFILE == "vxbuild" and os.environ.get("VMGUARD_OBSERVE") == "1"
@@ -78,10 +79,10 @@ def _deny(flow, reason, **extra):
 
 # ---- 2. GitHub policy ------------------------------------------------------------------
 
-WRITE_ORGS = ({"votingworks"} if PROFILE == "vxbuild"
+WRITE_ORGS = (set() if PROFILE == "vxbuild"
               else {"votingworks", "eventualbuddha"})  # compared lower-cased
-PAT  = os.environ["GH_PAT"]                          # host-side only
-AUTH = "Basic " + base64.b64encode(f"x-access-token:{PAT}".encode()).decode()
+PAT  = os.environ["GH_PAT"] if PROFILE == "vxdev" else None   # host-side only; vxbuild gets none
+AUTH = PAT and "Basic " + base64.b64encode(f"x-access-token:{PAT}".encode()).decode()
 
 # Repos whose `main` the guest may never move (NOTES 71). Each is something a host builds as
 # root: the nixos flake itself, and the eventualbuddha flake inputs it pins. The guest keeps every
@@ -1566,9 +1567,15 @@ HOST_HANDLERS = {
     **{h: _handle_copilot for h in COPILOT_HOSTS},
 }
 
-# vxbuild's read-only hosts, from its observe run: a v4.1.1 trusted build from the ISO fetch
-# through the online phase, plus vxbuild's own setup (NOTES 74).
-VXBUILD_READ_ONLY_HOSTS = {
+# Hosts vxbuild itself may reach through the main listener, from its observe run (NOTES 74) and
+# later requests. HTTPS to them is tunnelled, so any method; plain HTTP is GET/HEAD (NOTES 79).
+VXBUILD_OUTER_HOSTS = {
+    # Public reads only: vxbuild holds at most a public-read token, and moves commits out
+    # through the host's vx-bundle rather than by pushing (NOTES 79).
+    "github.com", "codeload.github.com", "api.github.com",
+    # Model backends for the agents.
+    "api.anthropic.com", "platform.claude.com",
+    "chatgpt.com", "auth.openai.com", "api.openai.com",
     "cdimage.debian.org", "deb.debian.org", "security.debian.org",  # base ISO; vxbuild's apt
     "downloads.claude.ai", "releases.openai.com",                     # Claude Code / Codex installers
     "raw.githubusercontent.com", "release-assets.githubusercontent.com",
@@ -1585,7 +1592,7 @@ VXBUILD_READ_ONLY_HOSTS = {
     "storage.googleapis.com", "dl.google.com",                       # Chrome for Testing; Chrome
 }
 # cdimage.debian.org redirects ISO downloads to one of Debian's cdimage frontends.
-VXBUILD_READ_ONLY_HOST_PATTERNS = (re.compile(r"[a-z]+\.ftp\.acc\.umu\.se"),)
+VXBUILD_OUTER_HOST_PATTERNS = (re.compile(r"[a-z]+\.ftp\.acc\.umu\.se"),)
 # Hosts the nested build VMs may reach through INNER_PORT, from the same run. Tunnelled, so any
 # method; nothing but the host is checked.
 VXBUILD_INNER_HOSTS = {
@@ -1599,9 +1606,9 @@ VXBUILD_INNER_HOSTS = {
 }
 
 if PROFILE == "vxbuild":
-    HOST_HANDLERS = {h: HOST_HANDLERS[h] for h in ("codeload.github.com", "api.github.com", "github.com")}
-    READ_ONLY_HOSTS = VXBUILD_READ_ONLY_HOSTS
-    READ_ONLY_HOST_PATTERNS = VXBUILD_READ_ONLY_HOST_PATTERNS
+    HOST_HANDLERS = {}
+    READ_ONLY_HOSTS = VXBUILD_OUTER_HOSTS
+    READ_ONLY_HOST_PATTERNS = VXBUILD_OUTER_HOST_PATTERNS
     READ_ONLY_POST_PATHS = {}
     OPEN_HOSTS = set()
 
@@ -1625,16 +1632,27 @@ def _is_inner(client):
 
 class EgressFilter:
     def http_connect(self, flow: http.HTTPFlow) -> None:
-        if not (INNER_PORT and _is_inner(flow.client_conn)):
+        # vxbuild's tunnels are gated here, on the CONNECT target itself.
+        if PROFILE != "vxbuild":
             return
+        host = flow.request.host.lower()
+        if flow.request.pretty_host.lower() != host:
+            return _deny(flow, "host header does not match destination",
+                         destination=flow.request.host)
+        if INNER_PORT and _is_inner(flow.client_conn):
+            if OBSERVE:
+                return _log("INNER_OBSERVE", flow)
+            if host in VXBUILD_INNER_HOSTS:
+                return _log("INNER", flow)
+            return _deny(flow, "inner: host not on allowlist")
+        if _is_read_only_host(host):
+            return _log("TUNNEL", flow)
         if OBSERVE:
-            return _log("INNER_OBSERVE", flow)
-        if flow.request.pretty_host in VXBUILD_INNER_HOSTS:
-            return _log("INNER", flow)
-        return _deny(flow, "inner: host not on allowlist")
+            return _log("OBSERVE", flow)
+        return _deny(flow, "host not on allowlist")
 
     def tls_clienthello(self, data) -> None:
-        if INNER_PORT and _is_inner(data.context.client):
+        if PROFILE == "vxbuild":
             data.ignore_connection = True
 
     def request(self, flow: http.HTTPFlow) -> None:

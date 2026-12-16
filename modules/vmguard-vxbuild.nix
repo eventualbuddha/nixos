@@ -1,17 +1,17 @@
 # VMGuard for the vxbuild guest: the same addon as ./vmguard.nix under its
-# `vxbuild` profile (GitHub only, writes only to votingworks; NOTES 73), on its
-# own isolated libvirt network `vxbuild` (bridge virbr-build, 192.168.125.0/24)
-# with its own MITM CA in /var/lib/vmguard-vxbuild. Shares
-# /etc/vmguard/secrets.env with the vxsuite instance.
+# `vxbuild` profile, on its own isolated libvirt network `vxbuild` (bridge
+# virbr-build, 192.168.125.0/24). Nothing is TLS-bumped and no credential is
+# added: HTTPS is tunnelled and gated by host at CONNECT (NOTES 79), so the
+# guest needs no MITM CA and the unit reads no secrets.
 #
-# `observe` lets any other GET/HEAD through and logs it as OBSERVE, to learn
-# the read-only list from a real build; turn it off once that list is filled.
+# `observe` lets any other host through and logs it as OBSERVE, to learn the
+# allowlists from a real build; turn it off once they are filled.
 { lib, pkgs, ... }:
 
 let
   listenHost = "192.168.125.1";
   listenPort = 8080;
-  # For the VMs its trusted builds nest inside it: TLS tunnelled, never bumped.
+  # For the VMs its trusted builds nest inside it, with their own allowlist.
   innerPort = 8081;
   observe = false;
   addon = pkgs.writeTextDir "egress_filter.py" (builtins.readFile ./vmguard/egress_filter.py);
@@ -42,7 +42,6 @@ in
       User = "vmguard";
       Group = "vmguard";
       StateDirectory = "vmguard-vxbuild";
-      EnvironmentFile = "/etc/vmguard/secrets.env";
       Restart = "on-failure";
       RestartSec = 2;
       ExecStart = lib.concatStringsSep " " [
@@ -50,14 +49,8 @@ in
         "--mode regular@${toString listenPort}"
         "--mode regular@${toString innerPort}"
         "--set confdir=/var/lib/vmguard-vxbuild/mitmproxy-conf"
-        # ISOs and images: stream rather than hold whole bodies in memory.
+        # Plain-HTTP ISOs and images: stream rather than hold whole bodies in memory.
         "--set stream_large_bodies=10m"
-        # Model backends for the agents, tunnelled unbumped as in ./vmguard.nix.
-        "--ignore-hosts '^api\\.anthropic\\.com:443$'"
-        "--ignore-hosts '^platform\\.claude\\.com:443$'"
-        "--ignore-hosts '^chatgpt\\.com:443$'"
-        "--ignore-hosts '^auth\\.openai\\.com:443$'"
-        "--ignore-hosts '^api\\.openai\\.com:443$'"
         "--listen-host ${listenHost}"
         "-s ${addon}/egress_filter.py"
       ];
