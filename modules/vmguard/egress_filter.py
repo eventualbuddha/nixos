@@ -1630,7 +1630,23 @@ assert not _orphans, f"READ_ONLY_POST_PATHS host not in READ_ONLY_HOSTS: {sorted
 def _is_inner(client):
     return INNER_PORT and client.sockname and client.sockname[1] == INNER_PORT
 
+def _fail_closed(hook):
+    """Denies the flow if the hook raises, since mitmproxy forwards it otherwise (NOTES 80)."""
+    def wrapped(self, flow):
+        try:
+            return hook(self, flow)
+        except Exception as e:
+            flow.response = http.Response.make(403, b"filter error\n",
+                                               {"Content-Type": "text/plain"})
+            log.exception("filter error")
+            try:
+                _log("DENY", flow, reason="filter error", error=type(e).__name__)
+            except Exception:
+                pass
+    return wrapped
+
 class EgressFilter:
+    @_fail_closed
     def http_connect(self, flow: http.HTTPFlow) -> None:
         # vxbuild's tunnels are gated here, on the CONNECT target itself.
         if PROFILE != "vxbuild":
@@ -1655,6 +1671,7 @@ class EgressFilter:
         if PROFILE == "vxbuild":
             data.ignore_connection = True
 
+    @_fail_closed
     def request(self, flow: http.HTTPFlow) -> None:
         # Every rule keys on pretty_host (the Host header), but mitmproxy connects to
         # request.host (the CONNECT target or absolute-form URL). NOTES 77.
