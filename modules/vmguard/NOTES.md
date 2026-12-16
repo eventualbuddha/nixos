@@ -1994,6 +1994,13 @@ needs doing, and how to back everything out.
     GitHub content hosts and Nix. Six CONNECTs from the nested VMs to the proxy's own address
     were left out; the build passed regardless. Observe mode is now off.
 
+75. **`xlibre-deb.github.io` and `www.openssl.org` for the nested build VMs (2026-12-15, on
+    request).** vxsuite-build-system's trusted-build playbooks fetch the XLibre apt key and repo
+    (`xlibre_packages.yaml`) and the FIPS OpenSSL source tarball (`openssl_fips.yaml`), so both
+    join `VXBUILD_INNER_HOSTS`. Like the rest of that list they are gated by host only (HTTPS is
+    tunnelled, so the method can't be checked); vxbuild itself still can't reach them. vxdev's
+    proxy still denies both: trusted builds belong on vxbuild.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
