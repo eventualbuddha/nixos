@@ -2032,6 +2032,26 @@ needs doing, and how to back everything out.
     three Copilot hosts, not just `api.githubcopilot.com`. `exp.*` and `telemetry.*` stay denied.
     Prompts now go through the org's Copilot account and policies.
 
+79. **vxbuild: no decryption, no credential, no writes (2026-12-15, on request).** The balance
+    chosen: builds and validation run on vxbuild, and everything that writes to GitHub happens
+    on vxdev. So the `vxbuild` profile has no GitHub handlers, no `GH_PAT` (the unit no longer
+    reads `secrets.env`) and `WRITE_ORGS` is empty. `tls_clienthello` ignores every vxbuild
+    connection, so nothing is bumped and the guest needs no MITM CA. `http_connect` now gates the
+    main listener too: the CONNECT target must be in `VXBUILD_OUTER_HOSTS` (renamed from
+    `VXBUILD_READ_ONLY_HOSTS`, plus `github.com`, `codeload.github.com`, `api.github.com` and the
+    model backends that `--ignore-hosts` used to tunnel), logged as `TUNNEL`. Plain HTTP still
+    goes through `request()`, GET/HEAD only.
+    - **Cost:** the proxy sees only host names on vxbuild, so a compromised vxbuild can upload
+      to any listed host (e.g. any GCS bucket via `storage.googleapis.com`, or `github.com`
+      with a token it got elsewhere), unlogged beyond the CONNECT.
+    - **vxbuild has no exfiltration channel into vxdev's data:** nothing connects the guests.
+      Work's `vx-bundle` (`home/vx-bundle.nix`) opens both ssh sessions and pipes a git bundle
+      one way, vxbuild -> vxdev, into `refs/remotes/vxbuild/*`. A vxdev -> vxbuild path (even
+      fetch-only ssh: the client's want/have lines are arbitrary bytes) would let vxdev's
+      private-repo reads leave through vxbuild's unlogged tunnels, so there isn't one.
+    - **GitHub reads on vxbuild** (`gh`, T3 Code's PR views) use a fine-grained token that can
+      only read public repos, held in the guest. It adds nothing the tunnels don't already allow.
+
 ## Running it: `Justfile` (RETIRED)
 
 > **THE JUSTFILE IS GONE, DELETED IN THE NIXOS PORT (2026-08-28).** This section, and the two
