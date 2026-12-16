@@ -189,6 +189,10 @@ Commits arrive exactly as made, with vxbuild's TPM signature. `vx-bundle
 --force` resends now; `journalctl --user -u vx-bundle` shows what moved. The
 repos it covers are listed in `home/vx-bundle.nix`.
 
+The import also adds a `vxbuild` remote to the vxdev repo so tools list those
+branches. Its URL never resolves, so `git fetch vxbuild` and `git pull` on a
+branch tracking it fail; `remote.pushDefault` is set to `origin` so pushes work.
+
 ## VMGuard: the vxdev VM's egress proxy (work)
 
 The vxdev guest sits on an isolated libvirt network (`vmguard`) with no route

@@ -54,6 +54,16 @@ let
         exit 1
       fi
 
+      # A named remote so tools list vxbuild/*, with a URL that can never resolve: there is
+      # no path to vxbuild. Pushes default to origin, since a branch made from vxbuild/X
+      # tracks vxbuild.
+      git config remote.vxbuild.url /dev/null/vxbuild-arrives-by-vx-bundle
+      git config remote.vxbuild.fetch '+refs/heads/*:refs/remotes/vxbuild/*'
+      git config remote.vxbuild.skipFetchAll true
+      if ! git config remote.pushDefault >/dev/null; then
+        git config remote.pushDefault origin
+      fi
+
       before=$(git for-each-ref --format='%(objectname) %(refname)' refs/remotes/vxbuild/)
       if [ "$size" -eq 0 ]; then
         git for-each-ref --format='delete %(refname)' refs/remotes/vxbuild/ | git update-ref --stdin
