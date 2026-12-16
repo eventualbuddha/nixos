@@ -1639,7 +1639,12 @@ class EgressFilter:
             data.ignore_connection = True
 
     def request(self, flow: http.HTTPFlow) -> None:
+        # Every rule keys on pretty_host (the Host header), but mitmproxy connects to
+        # request.host (the CONNECT target or absolute-form URL). NOTES 77.
         host = flow.request.pretty_host
+        if host.lower() != flow.request.host.lower():
+            return _deny(flow, "host header does not match destination",
+                         destination=flow.request.host)
         if INNER_PORT and _is_inner(flow.client_conn):
             if flow.request.method not in API_READ_METHODS:
                 return _deny(flow, "inner: non-read method denied")
