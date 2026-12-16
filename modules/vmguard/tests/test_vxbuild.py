@@ -107,5 +107,13 @@ for observe in (False, True):
         gf.EgressFilter().request(f)
         check(f"{t}/outer_{h}_no_pat", (f.response is None, "authorization" in hdrs), (True, False))
 
+# an error at CONNECT denies the tunnel (NOTES 80)
+gf = load(False)
+def _raise(host):
+    raise ValueError("boom")
+gf._is_read_only_host = _raise
+check("fc80/connect_raises", run(gf, "github.com", "", "CONNECT", hook="http_connect"), "deny")
+check("fc80/request_raises", run(gf, "deb.debian.org", "/debian/"), "deny")
+
 print(f"\n{'ALL PASS' if _fails == 0 else str(_fails) + ' FAILED'}")
 sys.exit(1 if _fails else 0)

@@ -2051,6 +2051,14 @@ needs doing, and how to back everything out.
       private-repo reads leave through vxbuild's unlogged tunnels, so there isn't one.
     - **GitHub reads on vxbuild** (`gh`, T3 Code's PR views) use a fine-grained token that can
       only read public repos, held in the guest. It adds nothing the tunnels don't already allow.
+80. **An error in the filter denies (2026-12-16).** Tested against mitmdump 12.3.1: a script that
+    fails at import stops mitmdump at startup ("Error logged during startup, exiting..."), which
+    is safe, but an exception inside a hook is logged as "Addon error" and the flow is forwarded
+    as if allowed. So any bug a guest could trigger partway through a rule, possibly after
+    `GH_PAT` was added, let that request out. `request` and `http_connect` are now wrapped by
+    `_fail_closed`, which answers 403 "filter error", logs the traceback, and writes a `DENY`
+    record with the exception type. A failing log write is caught the same way, so an unwritable
+    `requests.log` now denies everything rather than passing it unaudited.
 
 ## Running it: `Justfile` (RETIRED)
 

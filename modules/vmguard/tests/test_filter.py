@@ -1341,6 +1341,23 @@ check("spoof/readonly_to_evil",  spoof("evil.example", "registry.npmjs.org", "/r
 check("spoof/open_to_evil",      spoof("evil.example", next(iter(gf.OPEN_HOSTS)), "/x", "POST") if gf.OPEN_HOSTS else ("deny", False), ("deny", False))
 check("spoof/case_only",         spoof("API.GitHub.com", "api.github.com"), ("allow", True))
 
+# a hook that raises denies the flow instead of letting mitmproxy forward it (NOTES 80)
+def _boom(flow):
+    flow.request.headers["authorization"] = "Bearer injected-before-the-error"
+    raise ValueError("boom")
+_saved_handler = gf.HOST_HANDLERS["api.github.com"]
+gf.HOST_HANDLERS["api.github.com"] = _boom
+check("fc80/handler_raises",        gh("/user", host="api.github.com"), "deny")
+gf.HOST_HANDLERS["api.github.com"] = _saved_handler
+_saved_log = gf._log
+def _log_fails(*a, **k):
+    raise OSError("disk full")
+gf._log = _log_fails
+check("fc80/deny_log_fails",        gh("/x", host="evil.example"), "deny")
+check("fc80/allow_log_fails",       gh("/votingworks/vxsuite"), "deny")
+gf._log = _saved_log
+check("fc80/after_restore",         gh("/votingworks/vxsuite"), "allow")
+
 
 print(f"\n{'ALL PASS' if _fails == 0 else str(_fails) + ' FAILED'}")
 sys.exit(1 if _fails else 0)
