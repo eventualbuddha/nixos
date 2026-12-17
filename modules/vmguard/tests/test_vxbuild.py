@@ -85,7 +85,9 @@ for observe in (False, True):
     check(f"{t}/outer_http_spoofed", run(gf, "evil.com", "/", header="deb.debian.org"), "deny")
     check(f"{t}/inner_http_get", run(gf, "votingworks-apt-snapshots.s3.us-west-2.amazonaws.com", "/x", port=INNER), "allow")
     check(f"{t}/inner_http_unlisted", run(gf, "example.org", "/x", port=INNER), "allow" if observe else "deny")
-    for h in ("xlibre-deb.github.io", "www.openssl.org"):
+    for h in ("xlibre-deb.github.io", "www.openssl.org", "cloud.debian.org", "update.code.visualstudio.com",
+              "vscode.download.prss.microsoft.com", "pkgs.tailscale.com", "www.postgresql.org",
+              "apt.postgresql.org", "apt-archive.postgresql.org"):
         check(f"{t}/inner_connect_{h}", run(gf, h, "", "CONNECT", port=INNER, hook="http_connect"), "allow")
         check(f"{t}/outer_{h}", run(gf, h, "/"), "allow")
     check(f"{t}/inner_http_post", run(gf, "example.com", "/x", "POST", port=INNER), "deny")

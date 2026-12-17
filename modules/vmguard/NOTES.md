@@ -2059,6 +2059,12 @@ needs doing, and how to back everything out.
     `_fail_closed`, which answers 403 "filter error", logs the traceback, and writes a `DENY`
     record with the exception type. A failing log write is caught the same way, so an unwritable
     `requests.log` now denies everything rather than passing it unaudited.
+81. **vxsuite build hosts on vxbuild (2026-12-16, on request).** `VXBUILD_VXSUITE_HOSTS`, joined
+    into both `VXBUILD_OUTER_HOSTS` and `VXBUILD_INNER_HOSTS`: `cloud.debian.org` (the Debian
+    cloud base image), `update.code.visualstudio.com` and `vscode.download.prss.microsoft.com`
+    (VS Code), `pkgs.tailscale.com` (Tailscale), and `www.postgresql.org` (signing key),
+    `apt.postgresql.org`, `apt-archive.postgresql.org` (PostgreSQL 16). Host-gated tunnels like
+    the rest of both lists; vxdev's profile is unchanged.
 
 ## Running it: `Justfile` (RETIRED)
 
