@@ -36,9 +36,9 @@ lead with an inventory of changes:
 
 - Add one line on how the change was verified when the diff doesn't make it
   obvious (repro, command output, manual scenario).
-- End with `_TODO: edit before review._`.
-- No section headers, testing matrices, or model/harness blurb. Don't
-  hard-wrap prose. Follow the repo's PR template only as far as it requires.
+- Keep the harness's standard attribution line unless the user asked to drop
+  it.
+- No section headers or testing matrices. Don't hard-wrap prose. Follow the repo's PR template only as far as it requires.
 - Check the title and body for secrets and private details.
 
 If `gh pr create` fails on GraphQL rate limits, use REST:

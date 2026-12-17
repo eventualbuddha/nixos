@@ -10,6 +10,10 @@ These are my defaults for team repos, where I review every change before it land
 - JSDoc should be **a single line** in most cases (`/** Returns the decoded ballot. */`). Expand to multiple lines only when a param or edge case really needs it.
 - Comments describe the code's **present state**, never its history: no narration of what the code replaced, and no retelling of the bug or investigation that motivated the change.
 
+### Attribution
+
+- Keep the harness's standard attribution on commits and PRs (e.g. `Co-Authored-By` trailers) unless I ask to drop it.
+
 ### Commit messages
 
 - A short subject line plus **a single line of body**. No multi-paragraph narratives, no lists of alternatives considered.
@@ -22,8 +26,7 @@ These are my defaults for team repos, where I review every change before it land
 
 - Tell the story briefly: the problem or motivation first, then why and how the change solves it. A few short paragraphs or bullets, not an inventory of changed files.
 - Add one line on how the change was verified when it isn't obvious from the diff.
-- End with `_TODO: edit before review._` so I know to revise it.
-- No section headers, no testing matrices, no model/harness blurb.
+- No section headers or testing matrices.
 - Do not hard-wrap prose lines in PR bodies; I re-edit them by hand.
 - Before changing an existing PR body, read it first. If I've edited it, make targeted edits to my text instead of replacing it.
 
