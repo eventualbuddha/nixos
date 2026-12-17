@@ -1,6 +1,6 @@
 # Machine-wide instructions
 
-These are machine-wide preferences and apply in every repo.
+These are my defaults for team repos, where I review every change before it lands. A repo's own `CLAUDE.md`/`AGENTS.md` wins where it says otherwise (e.g. a personal repo that says to commit, push, and merge freely).
 
 ## Writing style for comments, commits, and PRs
 
@@ -9,6 +9,10 @@ These are machine-wide preferences and apply in every repo.
 - Comments should be **rare and brief**, and only for genuinely non-obvious code. Default to no comment; obvious code documents itself.
 - JSDoc should be **a single line** in most cases (`/** Returns the decoded ballot. */`). Expand to multiple lines only when a param or edge case really needs it.
 - Comments describe the code's **present state**, never its history: no narration of what the code replaced, and no retelling of the bug or investigation that motivated the change.
+
+### Attribution
+
+- Keep the harness's standard attribution on commits and PRs (e.g. `Co-Authored-By` trailers) unless I ask to drop it.
 
 ### Commit messages
 
@@ -20,10 +24,24 @@ These are machine-wide preferences and apply in every repo.
 
 ### PR descriptions
 
-- PR descriptions are **Brian's to write**, not mine.
-- If asked to create a (draft) PR, write **at most a few lines or bullets** and end with an explicit note that he needs to edit it, e.g. `_TODO: edit before review._`
-- No section headers, no testing matrices, no exhaustive narratives.
-- Do not hard-wrap prose lines in PR bodies — he re-edits them by hand and re-flowing is tedious.
+- Tell the story briefly: the problem or motivation first, then why and how the change solves it. A few short paragraphs or bullets, not an inventory of changed files.
+- Add one line on how the change was verified when it isn't obvious from the diff.
+- No section headers or testing matrices.
+- Do not hard-wrap prose lines in PR bodies; I re-edit them by hand.
+- Before changing an existing PR body, read it first. If I've edited it, make targeted edits to my text instead of replacing it.
+
+## Pull request flow
+
+- When a change is done, commit it on a branch, push it (CI runs on branch pushes in most of my repos), and hand it to me for review in my editor: give the worktree path, the base (`git merge-base HEAD origin/main`), and the spots worth a close look. Don't open a PR until I say so, unless the request already asked for one.
+- When I ask for a PR without saying draft, open it ready for review so the automated reviewers run. Open a draft only when I ask for one.
+- Use the `ship-pr` skill to take an approved change through PR, CI, and review. It suggests a merge flow (merge on AI approval, or wait for a human reviewer) for me to confirm.
+- Amend and `--force-with-lease` freely until a human reviewer has been requested. After that, never rewrite pushed commits; add new ones so the reviewer can see what changed.
+- Never merge, enable auto-merge, close a PR, or request a reviewer unless I asked for it in this conversation.
+
+## GitHub comments
+
+- Draft every comment, review reply, and thread resolution in the thread and wait for my OK before posting, unless I already gave the wording (e.g. "reply 'Fixed in <sha>.'"). Fixing code and pushing doesn't need this.
+- Keep them terse and in my voice, with no attribution banner. Don't resolve a thread unless I say to.
 
 ## Waiting on and killing processes
 
