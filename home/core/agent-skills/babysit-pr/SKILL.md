@@ -38,11 +38,38 @@ Bot reviews often don't appear in `requested_reviewers`. Look at check runs
 - Read `.macroscope/check-run-agents/*.md`, if present, before acting on
   Macroscope findings.
 
+## CI failures and flakes
+
+- Read the failing job's log before deciding. A real failure gets reproduced
+  locally (run the job's own commands) and fixed before pushing. A flake
+  (infra timeout, network fetch, a test that passes on retry with no related
+  change) gets re-run without asking, and reported in the summary.
+- Treat a CircleCI step with `status: "timedout"` and no test output as a
+  flake. Select failing steps with `.status != "success"`; `failed` and
+  `exit_code` are null for timeouts.
+- **CircleCI on the vxdev VM:** the egress proxy injects credentials, so API
+  reads and writes work without a token in the request. Don't ask the user to
+  click re-run in the UI:
+
+  ```sh
+  # logs: pipeline -> workflows -> jobs -> v1.1 job JSON -> step output_url
+  curl -s "https://circleci.com/api/v2/project/gh/<org>/<repo>/pipeline?branch=<branch>"
+  curl -s "https://circleci.com/api/v2/pipeline/<pipeline-id>/workflow"
+  curl -s "https://circleci.com/api/v2/workflow/<workflow-id>/job"
+  curl -s "https://circleci.com/api/v1.1/project/github/<org>/<repo>/<job-number>"
+  # re-run only the failed jobs
+  curl -s -X POST "https://circleci.com/api/v2/workflow/<workflow-id>/rerun" \
+    -H "Content-Type: application/json" -d '{"from_failed": true}'
+  ```
+
+  A pipeline can hold several workflows; check them all. `output_url` is a
+  short-lived presigned URL, so fetch it right after reading the job JSON.
+- If the same job flakes twice in a row, stop re-running and report it.
+
 ## Acting on findings
 
 - Act only on checks and comments newer than the latest push. Verify every
-  finding against the code, and separate real breaks from CI flakes (re-run a
-  flake; reproduce a real failure locally before pushing a fix).
+  finding against the code.
 - Fix and push real issues. Prove each fix; keep a permanent test only if it
   meets the repo's testing bar.
 - For findings you'd decline, and for any reply or resolution, draft the
