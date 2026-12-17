@@ -18,6 +18,7 @@ _:
     ./claude-code.nix
     ./codex.nix
     ./copilot.nix
+    ./agents.nix
     ./editor.nix
     ./git.nix
   ];
