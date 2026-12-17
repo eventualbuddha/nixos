@@ -258,7 +258,8 @@ in
   users.users.brian = {
     group = "brian";
     # users: the membership isNormalUser would have granted. libvirtd: the libvirtd above.
-    extraGroups = [ "users" "libvirtd" ];
+    # lp: USB printer-class devices, e.g. the VotingWorks thermal printer.
+    extraGroups = [ "users" "libvirtd" "lp" ];
     # Start brian's systemd user manager at boot, not at first login, so the
     # user services that make this machine reachable from elsewhere come up
     # after a reboot with nobody at the desk: T3's background service
