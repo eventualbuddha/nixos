@@ -1567,6 +1567,14 @@ HOST_HANDLERS = {
     **{h: _handle_copilot for h in COPILOT_HOSTS},
 }
 
+# vxsuite build downloads, open to vxbuild and its nested build VMs alike (NOTES 81).
+VXBUILD_VXSUITE_HOSTS = {
+    "cloud.debian.org",                                              # Debian cloud base image
+    "update.code.visualstudio.com", "vscode.download.prss.microsoft.com",
+    "pkgs.tailscale.com",
+    "www.postgresql.org", "apt.postgresql.org", "apt-archive.postgresql.org",  # PostgreSQL 16
+}
+
 # Hosts vxbuild itself may reach through the main listener, from its observe run (NOTES 74) and
 # later requests. HTTPS to them is tunnelled, so any method; plain HTTP is GET/HEAD (NOTES 79).
 VXBUILD_OUTER_HOSTS = {
@@ -1590,7 +1598,7 @@ VXBUILD_OUTER_HOSTS = {
     "votingworks-apt-snapshots.s3.us-west-2.amazonaws.com",
     "cdn.playwright.dev", "playwright.download.prss.microsoft.com", "playwright.azureedge.net",
     "storage.googleapis.com", "dl.google.com",                       # Chrome for Testing; Chrome
-}
+} | VXBUILD_VXSUITE_HOSTS
 # cdimage.debian.org redirects ISO downloads to one of Debian's cdimage frontends.
 VXBUILD_OUTER_HOST_PATTERNS = (re.compile(r"[a-z]+\.ftp\.acc\.umu\.se"),)
 # Hosts the nested build VMs may reach through INNER_PORT, from the same run. Tunnelled, so any
@@ -1603,7 +1611,7 @@ VXBUILD_INNER_HOSTS = {
     "static.rust-lang.org", "index.crates.io", "static.crates.io",
     "pypi.org", "files.pythonhosted.org", "index.rubygems.org",
     "xlibre-deb.github.io", "www.openssl.org",                       # XLibre apt repo; FIPS OpenSSL source
-}
+} | VXBUILD_VXSUITE_HOSTS
 
 if PROFILE == "vxbuild":
     HOST_HANDLERS = {}
