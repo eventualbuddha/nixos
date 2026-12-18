@@ -9,7 +9,10 @@ let
   home = config.home.homeDirectory;
 in
 {
-  imports = [ ../../home/core ];
+  imports = [
+    ../../home/core
+    ./steward.nix
+  ];
 
   home = {
     username = "donovan";
