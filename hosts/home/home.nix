@@ -279,13 +279,14 @@ in
       '';
     })
 
-    # Build a commit of summer's desktop app (its flake's `desktop` package),
-    # to check it still builds. summer's CI runs this for changes that touch the
-    # package, through a key in authorized_keys (configuration.nix) that can run
-    # nothing else; it passes the commit as the ssh command. The commit may be
-    # on main or only a pull request's head, so it builds from a mirror that
-    # fetches both, not from ~/code/summer. Builds stay in the Nix store, so a
-    # run only rebuilds what changed.
+    # Build a commit of summer's desktop app (its flake's `desktop` package).
+    # summer's CI runs this for every commit on main, through a key in
+    # authorized_keys (configuration.nix) that can run nothing else; it passes
+    # the commit as the ssh command. The commit may be on main or only a pull
+    # request's head, so it builds from a mirror that fetches both, not from
+    # ~/code/summer. Builds stay in the Nix store, so a run only rebuilds what
+    # changed. The build of main's tip is kept from GC, for desktops to
+    # download through harmonia (configuration.nix, home/desktop/summer.nix).
     (pkgs.writeShellApplication {
       name = "summer-check-desktop";
       runtimeInputs = [
@@ -317,7 +318,13 @@ in
         fi
         flock -u 9
 
-        nix build --no-link --print-out-paths -L "git+file://$mirror?rev=$sha#desktop"
+        out="$(nix build --no-link --print-out-paths -L "git+file://$mirror?rev=$sha#desktop")"
+        echo "$out"
+        if [[ "$(git -C "$mirror" rev-parse main)" == "$sha" ]]; then
+          root="''${XDG_STATE_HOME:-$HOME/.local/state}/summer/desktop"
+          mkdir -p "$(dirname "$root")"
+          nix-store --add-root "$root" --realise "$out" >/dev/null
+        fi
       '';
     })
   ];

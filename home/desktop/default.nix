@@ -19,5 +19,6 @@ _:
     ./t3code.nix
     ./herdr-app.nix
     ./taildrop.nix
+    ./summer.nix
   ];
 }

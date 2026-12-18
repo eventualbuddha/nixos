@@ -580,4 +580,8 @@ in
     "nix-command"
     "flakes"
   ];
+
+  # home's store (hosts/home), where summer's CI builds its desktop app.
+  nix.settings.extra-substituters = [ "http://home.tail42107.ts.net:5000" ];
+  nix.settings.extra-trusted-public-keys = [ "home-1:V/FJElh9VCb50yyrNWpAIsqlRp58YgF2WkzCIGjAC3Y=" ];
 }

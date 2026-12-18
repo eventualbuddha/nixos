@@ -111,6 +111,16 @@ in
     options = "--delete-older-than 30d";
   };
 
+  # This store as a binary cache on the tailnet (the firewall trusts only
+  # tailscale0), so desktops download summer's desktop app as CI built it
+  # (summer-check-desktop, home.nix) rather than compiling it. The key is from
+  # `nix-store --generate-binary-cache-key home-1`, copied here by hand; its
+  # public half is in ../common.nix.
+  services.harmonia.cache = {
+    enable = true;
+    signKeyPaths = [ "/var/lib/secrets/harmonia.secret" ];
+  };
+
   nixpkgs.config.allowUnfree = true; # makemkv
 
   time.timeZone = "America/Los_Angeles";
