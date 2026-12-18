@@ -38,6 +38,22 @@ let
   appImage = "${config.xdg.dataHome}/t3code/T3-Code.AppImage";
   cfg = config.t3code;
 
+  # The app's bundled CLI, run by `t3` below inside appimage-run's FHS sandbox,
+  # which the Electron binary needs for its libraries. appimage-run starts it
+  # through APPIMAGE_DEBUG_EXEC, which takes no arguments and runs it from
+  # $APPDIR, so the arguments come in T3_CLI_ARG_<n> and the directory in $OWD.
+  cliInSandbox = pkgs.writeShellScript "t3-cli-in-appimage" ''
+    args=()
+    for ((i = 0; i < T3_CLI_ARGC; i++)); do
+      var="T3_CLI_ARG_$i"
+      args+=("''${!var}")
+      unset "$var"
+    done
+    unset T3_CLI_ARGC APPIMAGE_DEBUG_EXEC
+    cd "$OWD" || exit 1
+    exec "$APPDIR/t3code" "$APPDIR/resources/app.asar/apps/server/dist/bin.mjs" "''${args[@]}"
+  '';
+
   # The launcher's icon, copied out of the bootstrap release, so the extraction
   # (about half a gigabyte) is a build-time input only and garbage collection
   # can drop it. The AppImage itself stays in the closure either way, because
@@ -136,7 +152,13 @@ in
         fi
         export ELECTRON_RUN_AS_NODE=1 APPIMAGE="$app"
         export T3CODE_HOME="''${T3CODE_HOME:-${if cfg.home == null then "$HOME/.t3" else cfg.home}}"
-        exec "$appdir/t3code" "$appdir/resources/app.asar/apps/server/dist/bin.mjs" "$@"
+        i=0
+        for arg; do
+          export "T3_CLI_ARG_$i=$arg"
+          i=$((i + 1))
+        done
+        export T3_CLI_ARGC=$i APPIMAGE_DEBUG_EXEC=${cliInSandbox}
+        exec /run/current-system/sw/bin/appimage-run -w "$appdir"
       '';
     };
 
