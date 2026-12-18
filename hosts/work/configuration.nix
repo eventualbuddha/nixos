@@ -111,6 +111,9 @@ in
     # The vxbuild guest, on its own vmguard network (modules/vmguard-vxbuild.nix).
     Host vxbuild
       HostName 192.168.125.10
+
+    Host vxscan
+      HostName vxcomputer.lan
   '';
 
   # virt-manager (libvirt/QEMU-KVM), for the vxdev and vxbuild guests. OVMF (UEFI guest firmware)
@@ -241,6 +244,22 @@ in
     after = [ "vxbuild-ssh-forward.socket" ];
     serviceConfig = config.systemd.services.vx-ssh-forward.serviceConfig // {
       ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd 192.168.125.10:22";
+    };
+  };
+
+  # And for the VxScan on work's LAN, on :2224.
+  systemd.sockets.vxscan-ssh-forward = {
+    description = "Listen for SSH connections bound for the VxScan";
+    wantedBy = [ "sockets.target" ];
+    socketConfig.ListenStream = "2224";
+  };
+
+  systemd.services.vxscan-ssh-forward = {
+    description = "Relay :2224 to the VxScan's sshd";
+    requires = [ "vxscan-ssh-forward.socket" ];
+    after = [ "vxscan-ssh-forward.socket" ];
+    serviceConfig = config.systemd.services.vx-ssh-forward.serviceConfig // {
+      ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd vxcomputer.lan:22";
     };
   };
 

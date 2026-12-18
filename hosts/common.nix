@@ -294,6 +294,10 @@ in
         User vx
         ForwardAgent no
 
+      # The VxScan on work's LAN; each host supplies HostName.
+      Host vxscan
+        User vx
+
       # work itself, over Tailscale. `vxdev` no longer jumps through this -- it
       # goes to work's relay on port 2222 instead -- but this is still how to
       # reach work's own shell from judy or a phone.
