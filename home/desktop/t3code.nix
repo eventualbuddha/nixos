@@ -105,6 +105,41 @@ in
       fi
     '';
 
+    # `t3` on PATH. The shim the app writes (bin/t3 in its T3 home) runs the
+    # AppImage with --appimage-mount or --appimage-extract, which appimage-run
+    # passes to Electron, and Electron in Node mode rejects them. So this runs
+    # the newest runtime `t3 up` installed in ~/.t3 (hosts/work), and otherwise
+    # the CLI bundled in appimage-run's extraction of the app. The app links
+    # ~/.local/bin/t3 only on first launch or from Settings, and leaves a file it
+    # did not write alone.
+    home.file.".local/bin/t3" = {
+      force = true;
+      executable = true;
+      text = ''
+        #!/bin/sh
+        # Managed by the nixos repo (home/desktop/t3code.nix).
+        dir="$HOME/.t3/runtime/versions"
+        latest=$(ls -1 "$dir" 2>/dev/null | sort -V | tail -n 1)
+        if [ -n "$latest" ] && [ -x "$dir/$latest/t3" ]; then
+          exec "$dir/$latest/t3" "$@"
+        fi
+        app="${appImage}"
+        if [ ! -f "$app" ]; then
+          echo "t3: no T3 runtime in $dir and no T3 Code at $app" >&2
+          exit 127
+        fi
+        sha=$(${pkgs.coreutils}/bin/sha256sum "$app" | ${pkgs.coreutils}/bin/cut -d' ' -f1)
+        appdir="''${XDG_CACHE_HOME:-$HOME/.cache}/appimage-run/$sha"
+        if [ ! -x "$appdir/t3code" ]; then
+          ${pkgs.coreutils}/bin/mkdir -p "''${appdir%/*}"
+          /run/current-system/sw/bin/appimage-run -x "$appdir" "$app" >&2 || exit 1
+        fi
+        export ELECTRON_RUN_AS_NODE=1 APPIMAGE="$app"
+        export T3CODE_HOME="''${T3CODE_HOME:-${if cfg.home == null then "$HOME/.t3" else cfg.home}}"
+        exec "$appdir/t3code" "$appdir/resources/app.asar/apps/server/dist/bin.mjs" "$@"
+      '';
+    };
+
     # The launcher. StartupWMClass matches the app's own .desktop file, so niri
     # and the bar attribute its windows to this entry. The app also writes a
     # hidden com.t3tools.T3Code.desktop for its t3code:// URL handler. That one
