@@ -75,6 +75,11 @@ in
     Host vxbuild
       HostName 100.79.161.93
       Port 2223
+
+    # The VxScan through work's third relay.
+    Host vxscan
+      HostName 100.79.161.93
+      Port 2224
   '';
 
   # The root partition is LUKS2, unlocked with a passphrase typed at boot. This
