@@ -581,7 +581,9 @@ in
     "flakes"
   ];
 
-  # home's store (hosts/home), where summer's CI builds its desktop app.
+  # home's store (hosts/home), where summer's CI builds its desktop app. The
+  # timeout keeps Nix from stalling on it off the tailnet.
   nix.settings.extra-substituters = [ "http://home.tail42107.ts.net:5000" ];
+  nix.settings.connect-timeout = 5;
   nix.settings.extra-trusted-public-keys = [ "home-1:V/FJElh9VCb50yyrNWpAIsqlRp58YgF2WkzCIGjAC3Y=" ];
 }
