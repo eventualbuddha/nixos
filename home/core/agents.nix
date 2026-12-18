@@ -17,7 +17,6 @@ let
     ".claude/skills"
     ".codex/skills"
     ".copilot/skills"
-    ".gemini/config/skills"
   ];
 
   skillNames = lib.attrNames (
@@ -48,4 +47,33 @@ let
 in
 {
   home.file = instructionFiles // skillFiles;
+
+  # Antigravity's read_file resolves symlinks before checking its path boundary
+  # and denies targets under /nix/store, so copy real files into
+  # ~/.gemini/config/skills instead of symlinking via home.file.
+  home.activation.installGeminiSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    skills_dir="$HOME/.gemini/config/skills"
+    manifest="$skills_dir/.managed-skills"
+    run mkdir -p "$skills_dir"
+
+    if [ -f "$manifest" ]; then
+      while IFS= read -r old_skill; do
+        [ -n "$old_skill" ] || continue
+        case "$old_skill" in
+          */* | . | ..) continue ;;
+        esac
+        run rm -rf "$skills_dir/$old_skill"
+      done < "$manifest"
+    fi
+
+    ${lib.concatMapStringsSep "\n" (name: ''
+      run rm -rf "$skills_dir/${name}"
+      run cp -RL "${./agent-skills + "/${name}"}" "$skills_dir/${name}"
+      run chmod -R u+w "$skills_dir/${name}"
+    '') skillNames}
+
+    if [ -z "''${DRY_RUN:-}" ]; then
+      printf '%s\n' ${lib.escapeShellArgs skillNames} > "$manifest"
+    fi
+  '';
 }
