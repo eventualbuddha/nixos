@@ -222,9 +222,11 @@ in
   # through the NIXOS_OZONE_WL / ELECTRON_OZONE_PLATFORM_HINT session variables
   # home/desktop/niri.nix sets.
   # BlueBubbles: iMessage client for the server on mini (../mini).
+  # Signal: desktop client, judy only.
   home-manager.users.brian.home.packages = [
     pkgs.discord
     pkgs.bluebubbles
+    pkgs.signal-desktop
   ];
 
   # --- Prompt ----------------------------------------------------------------
